@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -43,6 +44,36 @@ def dispatch(pr='42', action='up'):
 
 def resolve(event, pr=None):
     return request.resolve(event, 'workflow_dispatch', REPO, 'preview', lambda *_: pr or pull())
+
+
+class ControllerCheckout(unittest.TestCase):
+    def test_policy_reads_git_tracked_files_from_nested_trusted_checkout(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary).resolve()
+            relative = Path('.artifacts/preview-controller')
+            controller = source / relative
+            (controller / 'deploy').mkdir(parents=True)
+            for checkout in (source, controller):
+                subprocess.run(['git', 'init', '-q', str(checkout)], check=True)
+            paths = ['cookbook.toml', 'deploy/preview.toml', 'deploy/release.toml']
+            for name in paths:
+                (controller / name).write_text('')
+            subprocess.run(['git', '-C', str(controller), 'add', '--', *paths], check=True)
+            policy = {'artifact_definition': paths[2]}
+
+            def sdk_policy(root, config):
+                self.assertEqual(root, controller)
+                subprocess.run(['git', 'ls-files', '--error-unmatch', '--', paths[2]],
+                               check=True, stdout=subprocess.DEVNULL)
+                return policy
+
+            sdk = SimpleNamespace(declaration=sdk_policy, auth_contract=sdk_policy)
+            with preview.owning_checkout(source), patch.object(preview, 'tools_modules', return_value=(sdk, None, None)), \
+                    patch.object(preview.recipe_data, 'load', return_value={'preview': {'definition': paths[1]}}), \
+                    patch.object(preview.recipe_data, 'entrypoint_revision', return_value=BASE), \
+                    patch.object(preview, 'git', return_value=BASE):
+                self.assertEqual(preview.native_policy(relative, source, paths[1]), policy)
+                self.assertEqual(Path.cwd(), source)
 
 
 class Resolve(unittest.TestCase):
