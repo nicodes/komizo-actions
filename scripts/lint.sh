@@ -9,4 +9,4 @@ python3 "$TOOLS_ROOT/helpers/workflow-names.py" .
 python3 scripts/lint-actions.py
 node --check connect/connect.cjs
 node --check connect/cleanup.cjs
-node --check connect/sshfp.cjs
+node --check connect/host-keys.cjs
