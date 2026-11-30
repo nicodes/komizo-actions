@@ -35,11 +35,13 @@ async function dnsFingerprints(name, request) {
   } catch {
     throw new HostVerificationError('Could not read SSHFP from the validating DNS resolver.');
   }
-  if (result?.Status !== 0 || result.AD !== true || result.CD === true || !Array.isArray(result.Answer)) {
+  if (result?.Status !== 0 || result.AD !== true || result.CD === true) {
     throw new HostVerificationError('A DNSSEC-validated SSHFP answer is required.');
   }
+  const records = result.Answer ?? [];
+  if (!Array.isArray(records)) throw new HostVerificationError('The validating resolver returned an invalid SSHFP answer.');
   const fingerprints = new Set();
-  for (const record of result.Answer) {
+  for (const record of records) {
     if (record?.type !== 44 || typeof record.name !== 'string' ||
         record.name.toLowerCase() !== name + '.' || typeof record.data !== 'string') continue;
     const match = /^([134])\s+2\s+([a-f0-9]{64})$/i.exec(record.data);

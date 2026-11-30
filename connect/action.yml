@@ -8,7 +8,7 @@ inputs:
     description: Submission private key; defaults to KOMIZO_DEPLOY_KEY
     default: ''
   known-hosts:
-    description: Verified SSH host key lines; defaults to KOMIZO_KNOWN_HOSTS, then DNSSEC-validated SSHFP for a DNS hostname
+    description: Verified SSH host key lines. Defaults to KOMIZO_KNOWN_HOSTS, then DNSSEC-validated SSHFP for a DNS hostname.
     default: ''
   port:
     description: SSH port

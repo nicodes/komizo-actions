@@ -75,7 +75,7 @@ test('missing, unsigned, wrong-name, or unsupported DNS answers cannot start key
   const {fingerprint} = fixture(t);
   const scan = () => assert.fail('unvalidated DNS must not start keyscan');
   const answers = [
-    {Status: 0, AD: true, Answer: []},
+    {Status: 0, AD: true},
     {...dnsAnswer(fingerprint), AD: false},
     {...dnsAnswer(fingerprint), CD: true},
     {...dnsAnswer(fingerprint), Status: 2},
