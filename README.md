@@ -1,4 +1,4 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: f3a5605254ec4c88421d5475e50ab8ccbbd522d4830937d40e7d940501e12d84 -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: a07ea4cbd642668be2ce924942fa80284fc4c4e434702b970d06ff600abfd449 -->
 
 # Komizo Actions
 
@@ -18,7 +18,7 @@ Workflow filenames match their sentence-case titles: `Build and test` uses `buil
 
 ## Host submission
 
-`connect` accepts `host`, `key`, `known-hosts` and optional `port`, and returns `ssh-config`. It prepares strict host pins and a private per-job SSH configuration for the restricted `komizo-submit` account. Its post action removes owned credentials. The first remote connection submits the authenticated request.
+`connect` accepts `host`, `key`, an optional explicit `known-hosts` input and optional `port`, and returns `ssh-config`. Without explicit pins it retrieves the public keys from the deployment hostname's `/.well-known/komizo-ssh-host-keys` endpoint over verified HTTPS. The response must identify the exact SSH hostname and port. The action writes a private per-job SSH configuration with strict host-key verification for the restricted `komizo-submit` account. Its post action removes owned credentials. The first SSH connection submits the authenticated request.
 
 `deploy` accepts `application`, optional `instance` (default `production`), `release`, `release-proof`, `timeout-seconds`, `expected-secret-generations` as a JSON object, and optional `registry-user` and `registry-token`. Preview deployment also requires its approved `ttl-seconds`. Outputs identify the admitted operation, release digest and phase. `proposed-operation-id` is computed before transport; an uncertain connection does not confirm admission. Inspect that identity with fresh authority before another mutation. Credentials travel only inside the bounded SSH submission body. Ambiguous acknowledgments require operation inspection before another deployment.
 
