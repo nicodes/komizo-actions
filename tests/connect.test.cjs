@@ -3,35 +3,37 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const https = require('node:https');
+const {Readable} = require('node:stream');
+const {EventEmitter} = require('node:events');
 const {spawnSync} = require('node:child_process');
 const {test} = require('node:test');
 const {prepare} = require('../connect/connect.cjs');
 const {cleanup} = require('../connect/cleanup.cjs');
-const {verifiedPins} = require('../connect/sshfp.cjs');
+const {verifiedPins} = require('../connect/host-keys.cjs');
 
-function fixture(t, suffix = 'host') {
+function fixture(t) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'komizo-transport-test-'));
   t.after(() => fs.rmSync(directory, {recursive: true, force: true}));
-  const key = path.join(directory, suffix);
+  const key = path.join(directory, 'host');
   assert.equal(spawnSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', key]).status, 0);
   const privateKey = fs.readFileSync(key, 'utf8');
   const publicKey = fs.readFileSync(key + '.pub', 'utf8').split(' ').slice(0, 2).join(' ');
-  const report = spawnSync('ssh-keygen', ['-r', 'host.example', '-f', key + '.pub'], {encoding: 'utf8'});
-  assert.equal(report.status, 0);
-  const fingerprint = report.stdout.match(/SSHFP (4 2 [a-f0-9]{64})/i)[1];
-  return {directory, publicKey, fingerprint,
+  return {directory, publicKey,
           environment: {RUNNER_TEMP: directory, INPUT_HOST: 'host.example', INPUT_KEY: privateKey}};
 }
 
-function dnsAnswer(data, name = 'host.example.') {
-  return {Status: 0, AD: true, CD: false, Answer: [{name, type: 44, data}]};
+function document(publicKey, port = 22) {
+  const [type, blob] = publicKey.split(' ');
+  return {kind: 'komizo.ssh-host-keys', version: 1, hostname: 'host.example', port,
+          keys: [{type, blob}]};
 }
 
 test('explicit pins use strict SSH and owned temporary files', async t => {
   const {directory, environment, publicKey} = fixture(t);
   const pinned = {...environment, 'INPUT_KNOWN-HOSTS': `host.example ${publicKey}`};
-  const noDns = () => assert.fail('explicit pins must not use DNS');
-  const result = await prepare(pinned, noDns);
+  const noDiscovery = () => assert.fail('explicit pins must not use discovery');
+  const result = await prepare(pinned, noDiscovery);
   const config = fs.readFileSync(result.configuration, 'utf8');
   for (const directive of ['User komizo-submit', 'StrictHostKeyChecking yes', 'IdentityAgent none',
                             'ControlMaster no', 'ControlPath none', 'ForwardAgent no', 'ProxyCommand none',
@@ -42,59 +44,75 @@ test('explicit pins use strict SSH and owned temporary files', async t => {
   for (const changes of [{INPUT_HOST: 'host\nProxyCommand bad'}, {INPUT_PORT: '65536'},
                          {'INPUT_KNOWN-HOSTS': `another.example ${publicKey}`},
                          {INPUT_KEY: '\0key'}]) {
-    await assert.rejects(prepare({...pinned, ...changes}, noDns), /required|no exact host/);
+    await assert.rejects(prepare({...pinned, ...changes}, noDiscovery), /required|no exact host/);
   }
   cleanup(result.directory, directory);
   assert.ok(!fs.existsSync(result.directory));
 });
 
-test('DNS verification pins only the matching key for the exact port', async t => {
-  const {directory, environment, publicKey, fingerprint} = fixture(t);
-  const other = fixture(t, 'other');
-  const request = async (url, options) => {
-    assert.equal(url.origin + url.pathname, 'https://dns.google/resolve');
-    assert.equal(url.searchParams.get('name'), 'host.example.');
-    assert.equal(url.searchParams.get('type'), '44');
-    assert.equal(url.searchParams.get('cd'), '0');
-    assert.equal(options.redirect, 'error');
-    return new Response(JSON.stringify(dnsAnswer(fingerprint)));
-  };
-  const scan = (command, args) => {
-    assert.equal(command, 'ssh-keyscan');
-    assert.deepEqual(args, ['-T', '5', '-p', '2222', '-t', 'ed25519,ecdsa,rsa', 'host.example.']);
-    return {status: 0, stdout: `[host.example.]:2222 ${other.publicKey}\n[host.example.]:2222 ${publicKey}\n`};
+test('HTTPS discovery pins the exact host and SSH port', async t => {
+  const {directory, environment, publicKey} = fixture(t);
+  const request = async url => {
+    assert.equal(url.href, 'https://host.example/.well-known/komizo-ssh-host-keys');
+    return Buffer.from(JSON.stringify(document(publicKey, 2222)));
   };
   const result = await prepare({...environment, INPUT_PORT: '2222'},
-                               (...args) => verifiedPins(...args, {request, scan}));
-  const pins = fs.readFileSync(path.join(result.directory, 'known_hosts'), 'utf8');
-  assert.equal(pins, `[host.example]:2222 ${publicKey}\n`);
+                               (...args) => verifiedPins(...args, request));
+  assert.equal(fs.readFileSync(path.join(result.directory, 'known_hosts'), 'utf8'),
+               `[host.example]:2222 ${publicKey}\n`);
   cleanup(result.directory, directory);
 });
 
-test('missing, unsigned, wrong-name, or unsupported DNS answers cannot start keyscan', async t => {
-  const {fingerprint} = fixture(t);
-  const scan = () => assert.fail('unvalidated DNS must not start keyscan');
-  const answers = [
-    {Status: 0, AD: true},
-    {...dnsAnswer(fingerprint), AD: false},
-    {...dnsAnswer(fingerprint), CD: true},
-    {...dnsAnswer(fingerprint), Status: 2},
-    dnsAnswer(fingerprint, 'elsewhere.example.'),
-    dnsAnswer('4 1 ' + '0'.repeat(40)),
+test('invalid discovery leaves no submission credentials on disk', async t => {
+  const {directory, environment, publicKey} = fixture(t);
+  const valid = document(publicKey);
+  const invalid = [
+    {...valid, version: 2}, {...valid, hostname: 'elsewhere.example'}, {...valid, port: 2222},
+    {...valid, keys: []}, {...valid, keys: [valid.keys[0], valid.keys[0]]},
+    {...valid, keys: [{...valid.keys[0], type: 'ssh-rsa'}]},
+    {...valid, keys: [{type: 'ssh-ed25519', blob: 'AAAA'}]},
   ];
-  for (const answer of answers) {
-    const request = async () => new Response(JSON.stringify(answer));
-    await assert.rejects(verifiedPins('host.example', '22', 'host.example', {request, scan}), /SSHFP/);
+  for (const value of invalid) {
+    const request = async () => Buffer.from(JSON.stringify(value));
+    await assert.rejects(prepare(environment, (...args) => verifiedPins(...args, request)), /HTTPS|wire encoding/);
   }
-  const request = async () => assert.fail('IP literals must not look up SSHFP');
-  await assert.rejects(verifiedPins('192.0.2.1', '22', '192.0.2.1', {request, scan}), /fully qualified/);
+  const malformed = async () => Buffer.from('{');
+  await assert.rejects(prepare(environment, (...args) => verifiedPins(...args, malformed)), /verified HTTPS/);
+  const request = async () => assert.fail('IP literals must not request discovery');
+  await assert.rejects(verifiedPins('192.0.2.1', '22', '192.0.2.1', request), /canonical DNS hostname/);
+  assert.deepEqual(fs.readdirSync(directory).sort(), ['host', 'host.pub']);
 });
 
-test('unmatched server keys leave no submission credentials on disk', async t => {
-  const {directory, environment, publicKey} = fixture(t);
-  const other = fixture(t, 'other');
-  const request = async () => new Response(JSON.stringify(dnsAnswer(other.fingerprint)));
-  const scan = () => ({status: 0, stdout: `host.example. ${publicKey}\n`});
-  await assert.rejects(prepare(environment, (...args) => verifiedPins(...args, {request, scan})), /No SSH host key matched/);
-  assert.deepEqual(fs.readdirSync(directory).sort(), ['host', 'host.pub']);
+test('HTTPS requires TLS verification and rejects redirects, wrong media types and oversized bodies', async t => {
+  const {environment, publicKey} = fixture(t);
+  let response = {};
+  t.mock.method(https, 'get', (url, options, callback) => {
+    assert.equal(url.origin, 'https://host.example');
+    assert.equal(options.rejectUnauthorized, true);
+    assert.deepEqual(options.headers, {Accept: 'application/json'});
+    const request = new EventEmitter();
+    queueMicrotask(() => {
+      if (response.error) {
+        request.emit('error', new Error('certificate rejected'));
+        return;
+      }
+      const body = Readable.from(response.chunks);
+      body.statusCode = response.status;
+      body.headers = response.headers;
+      callback(body);
+    });
+    return request;
+  });
+  const headers = {'content-type': 'application/json'};
+  const chunks = [Buffer.from(JSON.stringify(document(publicKey)))];
+  for (response of [
+    {error: true},
+    {status: 302, headers: {...headers, location: 'https://other.example/'}, chunks},
+    {status: 200, headers: {'content-type': 'text/plain'}, chunks},
+    {status: 200, headers: {...headers, 'content-length': '20000'}, chunks},
+    {status: 200, headers, chunks: [Buffer.alloc(8192), Buffer.alloc(8193)]},
+  ]) await assert.rejects(prepare(environment), /HTTPS/);
+  response = {status: 200, headers, chunks};
+  const result = await prepare(environment);
+  assert.equal(fs.readFileSync(path.join(result.directory, 'known_hosts'), 'utf8'), `host.example ${publicKey}\n`);
 });
