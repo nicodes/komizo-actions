@@ -193,7 +193,6 @@ jobs:
       env:
         PLAN: ${{ steps.request.outputs.plan }}
         KOMIZO_SERVER_URL: ${{ vars.KOMIZO_SERVER_URL }}
-        KOMIZO_KNOWN_HOSTS: ${{ vars.KOMIZO_KNOWN_HOSTS }}
         KOMIZO_DEPLOY_KEY: ${{ secrets.KOMIZO_DEPLOY_KEY }}
       run: |
         set -euo pipefail
@@ -268,7 +267,6 @@ jobs:
       timeout-minutes: ${{ fromJSON(inputs.step-timeouts).connect || 5 }}
       env:
         KOMIZO_SERVER_URL: ${{ vars.KOMIZO_SERVER_URL }}
-        KOMIZO_KNOWN_HOSTS: ${{ vars.KOMIZO_KNOWN_HOSTS }}
         KOMIZO_DEPLOY_KEY: ${{ secrets.KOMIZO_DEPLOY_KEY }}
     - name: Publish
       if: steps.plan.outputs.action == 'up'

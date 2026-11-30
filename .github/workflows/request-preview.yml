@@ -132,7 +132,6 @@ jobs:
       env:
         KOMIZO_SERVER_URL: ${{ vars.KOMIZO_SERVER_URL }}
         KOMIZO_DEPLOY_KEY: ${{ secrets.deploy-key }}
-        KOMIZO_KNOWN_HOSTS: ${{ vars.KOMIZO_KNOWN_HOSTS }}
     - name: Resolve public routes from protected host policy
       id: routes
       if: steps.request.outputs.enabled == 'true' && steps.request.outputs.action == 'up'
