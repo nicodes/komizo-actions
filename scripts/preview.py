@@ -128,14 +128,16 @@ def automation(args,environment,default,lookup=api):
 
 
 def native_policy(root,tools,declaration):
+    root=root.resolve()
     preview,configuration,_=tools_modules(tools)
     config=recipe_data.load(root,tools,configuration)
     if config.get('preview')!={'definition':declaration}:
         raise ValueError('Preview input differs from its trusted native declaration')
     if recipe_data.entrypoint_revision(root,tools)!=git(tools,'rev-parse','HEAD'):
         raise ValueError('Preview controller must use its exact reviewed cookbook')
-    result=preview.declaration(root,config)
-    preview.auth_contract(root,config)
+    with owning_checkout(root):
+        result=preview.declaration(root,config)
+        preview.auth_contract(root,config)
     for name in ['cookbook.toml',declaration,result['artifact_definition']]:
         subprocess.run(['git','-C',str(root),'ls-files','--error-unmatch','--',name],
                        check=True,stdout=subprocess.DEVNULL,timeout=10)
