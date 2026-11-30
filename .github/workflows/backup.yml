@@ -149,7 +149,6 @@ jobs:
       timeout-minutes: ${{ fromJSON(inputs['step-timeouts']).connect }}
       env:
         KOMIZO_SERVER_URL: ${{ vars.KOMIZO_SERVER_URL }}
-        KOMIZO_KNOWN_HOSTS: ${{ vars.KOMIZO_KNOWN_HOSTS }}
         KOMIZO_DEPLOY_KEY: ${{ secrets.KOMIZO_DEPLOY_KEY }}
     - name: Capture only verified encrypted host output
       timeout-minutes: ${{ fromJSON(inputs['step-timeouts']).capture }}
