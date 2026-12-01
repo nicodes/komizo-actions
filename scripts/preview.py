@@ -500,6 +500,16 @@ def report(plan,urls,lookup=api):
     elif plan['action']=='up' or manual:lookup(f'repos/{repository}/issues/{number}/comments','POST',{'body':body})
 
 
+def resolve_routes(plan, environment):
+    import submission
+    body = submission.request(plan['policy']['project'], 'pr-' + str(plan['pr']), 'inspect',
+                              environment, release_digest='current', timeout_seconds=60)
+    planned = submission.submit(environment['KOMIZO_SSH_CONFIG'], body, timeout=60)['plan']
+    # Host inspection returns reserved names. The trusted Preview policy decides which are used.
+    return {'app-origin': planned['app_origin'],
+            'api-origin': planned['api_origin'] if plan['policy']['backend'] else ''}
+
+
 def build_environment(plan,app_origin,api_origin,timeout,environment):
     """Hand the build the planned public origins of this manual preview through the job environment."""
     if plan['action']!='up' or plan['trigger']!='workflow_dispatch':
@@ -551,10 +561,7 @@ def main():
         elif args.operation=='evidence':
             publication_evidence(plan,root/'.artifacts/preview-publication.json',environment,context=context)
         elif args.operation == 'routes':
-            import submission
-            body = submission.request(plan['policy']['project'], 'pr-' + str(plan['pr']), 'inspect', environment, release_digest='current', timeout_seconds=60)
-            planned = submission.submit(environment['KOMIZO_SSH_CONFIG'], body, timeout=60)['plan']
-            output({'app-origin': planned['app_origin'], 'api-origin': planned['api_origin']}, environment)
+            output(resolve_routes(plan, environment), environment)
         elif args.operation == 'environment':
             build_environment(plan,environment.get('APP_ORIGIN',''),environment.get('API_ORIGIN',''),environment.get('VALIDATION_TIMEOUT',''),environment)
         elif args.operation == 'apply':

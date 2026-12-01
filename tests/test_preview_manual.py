@@ -247,6 +247,21 @@ class Origins(unittest.TestCase):
         self.build(api='', policy={'backend': False})
         self.assertNotIn('API_ORIGIN', self.env.read_text())
 
+    def test_host_route_projection_only_carries_api_for_backend_previews(self):
+        app = 'https://pr-42.example.dev'
+        api = 'https://pr-42-api.example.dev'
+        inspection = {'plan': {'app_origin': app, 'api_origin': api}}
+        environment = {'KOMIZO_SSH_CONFIG': '/protected/ssh-config', 'GITHUB_ENV': str(self.env)}
+        for backend, expected_api in [(False, ''), (True, api)]:
+            with self.subTest(backend=backend), patch.object(submission, 'request'), \
+                    patch.object(submission, 'submit', return_value=inspection):
+                plan = self.plan | {'policy': {'project': 'demo', 'backend': backend}}
+                routes = preview.resolve_routes(plan, environment)
+                self.assertEqual(routes, {'app-origin': app, 'api-origin': expected_api})
+                preview.build_environment(plan, routes['app-origin'], routes['api-origin'], '30', environment)
+                self.assertEqual('COOKBOOK_PREVIEW_API_ORIGIN=' in self.env.read_text(), backend)
+                self.env.unlink()
+
     def test_origins_of_another_instance_or_shape_are_refused(self):
         for app, api in [('https://pr-43.example.dev', 'https://pr-43-api.example.dev'), ('http://pr-42.example.dev', 'https://pr-42-api.example.dev'),
                          ('https://pr-42.example.dev\nX=1', 'https://pr-42-api.example.dev'), ('https://pr-42.example.dev', '')]:
