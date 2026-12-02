@@ -269,6 +269,24 @@ class Origins(unittest.TestCase):
                 self.build(app, api)
         self.assertFalse(self.env.exists())
 
+    def test_public_api_uses_the_same_origin_in_build_and_delivery(self):
+        app = 'https://pr-42.example.dev'
+        plan = self.plan | {'policy': {'project': 'demo', 'backend': True, 'public_same_origin_api': True}}
+        environment = {'GITHUB_ENV': str(self.env), 'KOMIZO_SSH_CONFIG': 'fixture'}
+        inspection = {'plan': {'app_origin': app, 'api_origin': 'https://pr-42-api.example.dev'}}
+        with patch.object(submission, 'request'), patch.object(submission, 'submit', return_value=inspection):
+            origins = preview.resolve_routes(plan, environment)
+        self.assertEqual(origins, {'app-origin': app, 'api-origin': app + '/api'})
+        preview.build_environment(plan, app, origins['api-origin'], '30', environment)
+        self.assertIn(f'COOKBOOK_PREVIEW_API_ORIGIN={app}/api\n', self.env.read_text())
+        routes = [{'host': 'pr-42.example.dev', 'path': path, 'target': {'kind': kind}}
+                  for path, kind in [('/', 'asset'), ('/api/*', 'service')]]
+        routes[1]['strip_prefix'] = True
+        self.assertEqual(preview.deployment_targets(plan, {'workload': {'routes': routes}})['api']['url'], app + '/api')
+        routes[1]['host'] = 'pr-42-api.example.dev'
+        with self.assertRaisesRegex(ValueError, 'application-host /api'):
+            preview.deployment_targets(plan, {'workload': {'routes': routes}})
+
     def test_only_a_manual_up_and_a_bounded_deadline_are_accepted(self):
         for changes in [{'trigger': 'issue_comment'}, {'action': 'down'}]:
             with self.assertRaises(ValueError):

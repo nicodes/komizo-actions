@@ -366,6 +366,8 @@ def targets(plan, app_url, api_url):
         values[name] = {'url': url.rstrip('/'), 'origin': value.scheme + '://' + value.netloc}
     if 'api' in values:
         app = urlsplit(values['app']['url']); api = urlsplit(values['api']['url'])
+        if plan['policy'].get('public_same_origin_api') and values['api']['url'] != values['app']['url'] + '/api':
+            raise ValueError('public preview API requires its application origin and /api path')
         if api.hostname == app.hostname:
             if not api.path or api.path == '/': raise ValueError('same-origin preview API requires its protected path')
         elif api.hostname != app.hostname.split('.')[0] + '-api.' + app.hostname.split('.', 1)[1]:
@@ -384,7 +386,13 @@ def deployment_targets(plan, descriptor):
     app_host = next(iter(app_hosts))
     app_url = 'https://' + app_host
     api_url = ''
-    if plan['policy']['backend']:
+    if plan['policy'].get('public_same_origin_api'):
+        service_routes = [route for route in routes if route.get('target', {}).get('kind') == 'service']
+        if (len(service_routes) != 1 or service_routes[0]['host'] != app_host
+                or service_routes[0].get('path') != '/api/*' or service_routes[0].get('strip_prefix') is not True):
+            raise ValueError('public preview API requires the accepted application-host /api route')
+        api_url = app_url + '/api'
+    elif plan['policy']['backend']:
         app = urlsplit(app_url)
         if not app.hostname or '.' not in app.hostname:
             raise ValueError('preview application origin is invalid')
@@ -506,8 +514,11 @@ def resolve_routes(plan, environment):
                               environment, release_digest='current', timeout_seconds=60)
     planned = submission.submit(environment['KOMIZO_SSH_CONFIG'], body, timeout=60)['plan']
     # Host inspection returns reserved names. The trusted Preview policy decides which are used.
-    return {'app-origin': planned['app_origin'],
-            'api-origin': planned['api_origin'] if plan['policy']['backend'] else ''}
+    app_origin = planned['app_origin']
+    api_origin = planned['api_origin'] if plan['policy']['backend'] else ''
+    if plan['policy'].get('public_same_origin_api'):
+        api_origin = app_origin.rstrip('/') + '/api'
+    return {'app-origin': app_origin, 'api-origin': api_origin}
 
 
 def build_environment(plan,app_origin,api_origin,timeout,environment):
@@ -519,7 +530,9 @@ def build_environment(plan,app_origin,api_origin,timeout,environment):
         raise ValueError('preview validation requires a bounded job deadline in minutes')
     values={'COOKBOOK_PREVIEW_NUMBER':str(plan['pr']),'COOKBOOK_PREVIEW_APP_ORIGIN':urls['app']['origin'],
             'COOKBOOK_CANDIDATE_COMMIT':plan['head'],'COOKBOOK_VALIDATION_TIMEOUT':timeout}
-    if 'api' in urls:values['COOKBOOK_PREVIEW_API_ORIGIN']=urls['api']['origin']
+    if 'api' in urls:
+        key = 'url' if plan['policy'].get('public_same_origin_api') else 'origin'
+        values['COOKBOOK_PREVIEW_API_ORIGIN'] = urls['api'][key]
     with open(environment['GITHUB_ENV'],'a') as stream:
         for name,value in values.items():stream.write(name+'='+value+'\n')
 
