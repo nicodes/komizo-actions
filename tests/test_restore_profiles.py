@@ -99,6 +99,21 @@ class RestoreProfiles(unittest.TestCase):
             self.assertEqual(report.read_text(), 'prior evidence\n')
         self.assertTrue(all(not path.exists() for path in self.archives))
 
+    def test_service_only_restore_requires_api_health_and_exact_empty_static_inventory(self):
+        headless = self.valid | {
+            'static_artifacts': {}, 'frontend_artifact': 'not_applicable',
+            'http_assertions': {'api_health': 'passed'},
+        }
+        self.report = headless
+        with patch.object(backup.subprocess, 'Popen', side_effect=self.child):
+            self.assertEqual(self.restore(), headless)
+        for change in [{'static_artifacts': None}, {'static_artifacts': self.valid['static_artifacts']},
+                       {'images': {}}, {'frontend_artifact': 'passed'}, {'http_assertions': {}}]:
+            self.report = headless | change
+            with self.subTest(change=change), patch.object(backup.subprocess, 'Popen', side_effect=self.child):
+                with self.assertRaises(ValueError):
+                    self.restore()
+
     def test_nonprivate_relative_and_linked_keys_refuse_before_starting_any_restore(self):
         with patch.object(backup.subprocess, 'Popen') as child:
             self.key.chmod(0o644)
