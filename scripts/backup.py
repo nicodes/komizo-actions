@@ -137,8 +137,7 @@ def restore_report(value, project):
             or value.get('scope') != 'disposable authenticated snapshot restoration'
             or value.get('current_source_ci_acceptance') is not False
             or value.get('network') != 'none; shared isolated loopback only'
-            or value.get('http_assertions') != {'api_health': 'passed', 'frontend_document': 'passed', 'unknown_host_refusal': 'passed'}
-            or any(value.get(key) != 'passed' for key in ['database_restore', 'database_boot', 'api_boot', 'frontend_artifact', 'media_integrity', 'cleanup'])):
+            or any(value.get(key) != 'passed' for key in ['database_restore', 'database_boot', 'api_boot', 'media_integrity', 'cleanup'])):
         raise ValueError('local restore did not establish the original project, isolation, boot, integrity and cleanup assertions')
     snapshot = value.get('snapshot_release')
     if (not isinstance(snapshot, dict) or set(snapshot) != {'digest', 'source', 'provider'}
@@ -153,11 +152,18 @@ def restore_report(value, project):
             or set(providers) != {'cookbook_revision', 'tools_revision', 'core_revision'}
             or any(not isinstance(item, str) or not COMMIT.fullmatch(item) for item in providers.values())):
         raise ValueError('owner restore report lacks authenticated snapshot source and provider facts')
-    for key in ['images', 'static_artifacts']:
+    for key, minimum in [('images', 1), ('static_artifacts', 0)]:
         records = value.get(key)
-        if (not isinstance(records, dict) or not 1 <= len(records) <= 32
+        if (not isinstance(records, dict) or not minimum <= len(records) <= 32
                 or any(not isinstance(item, str) or not DIGEST.fullmatch(item) for item in records.values())):
-            raise ValueError('owner restore report lacks its exact database, API and frontend artifact identities')
+            raise ValueError('owner restore report lacks its exact image and static artifact identities')
+    assertions = {'api_health': 'passed'}
+    frontend = 'not_applicable'
+    if value['static_artifacts']:
+        assertions.update(frontend_document='passed', unknown_host_refusal='passed')
+        frontend = 'passed'
+    if value.get('frontend_artifact') != frontend or value.get('http_assertions') != assertions:
+        raise ValueError('owner restore report lacks the HTTP assertions for its release artifacts')
     if (type(value.get('files_restored')) is not int or value['files_restored'] < 0
             or any(not isinstance(value.get(key), str) or not re.fullmatch('[a-f0-9]{64}', value[key])
                    for key in ['archive_sha256', 'ciphertext_sha256'])):
