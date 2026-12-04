@@ -30,9 +30,11 @@ class WorkflowNames(unittest.TestCase):
         self.assertEqual(policy['ci_workflow'], 'build-and-test.yml')
         self.assertEqual(policy['dispatch_workflow'], 'build-and-test.yml')
         aggregate = build['jobs']['build-test']
-        self.assertEqual(policy['required_checks'], [aggregate['name']])
+        draft_prefix = "${{ case(github.event.pull_request.draft == true, 'Draft - ', '') }}"
+        self.assertTrue(aggregate['name'].startswith(draft_prefix))
+        self.assertEqual(policy['required_checks'], [aggregate['name'].removeprefix(draft_prefix)])
         self.assertIn(policy['integration_job'], aggregate['needs'])
-        self.assertEqual(build['jobs'][policy['integration_job']]['name'], 'Test')
+        self.assertEqual(build['jobs'][policy['integration_job']]['name'], draft_prefix + 'Test')
 
 
 if __name__ == '__main__': unittest.main()

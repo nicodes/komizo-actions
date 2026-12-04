@@ -15,7 +15,7 @@ class NativeWorkflowContext(unittest.TestCase):
         workflow = yaml.safe_load((ROOT / '.github/workflows/build-and-test.yml').read_text())
         aggregate = workflow['jobs']['build-test']
         self.assertEqual(aggregate['needs'], ['ci'])
-        self.assertEqual(aggregate['if'], 'always()')
+        self.assertEqual(aggregate['if'], "${{ (always()) && (github.event.pull_request.draft != true) }}")
         guard = aggregate['steps'][0]['run']
         def result(value):
             # The aggregate runs without checking out the project or setting up Mise.
