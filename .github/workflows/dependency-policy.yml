@@ -47,7 +47,7 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
       timeout-minutes: 7
-      uses: nicodes/tools/dependencies@6a651cc9c59c0cec127f987bcbac0074352e88b5
+      uses: nicodes/tools/dependencies@b342c503793dc7c002be98a5271d4a84577a2c9c
       with:
         apply: 'true'
         output: ${{ runner.temp }}/dependency-report.json
