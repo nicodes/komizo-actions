@@ -24,23 +24,25 @@ MAX_METADATA = 1 << 20
 MAX_IMAGE = 2 << 30
 
 
-def require_context(environment):
+def require_context(environment, *, preview=False):
     repository = environment['GITHUB_REPOSITORY']
-    workflow = f'{repository}/.github/workflows/deploy.yml@refs/heads/main'
+    controller = 'preview' if preview else 'deploy'
+    events = {'issue_comment', 'workflow_dispatch'} if preview else {'push', 'workflow_dispatch'}
+    workflow = f'{repository}/.github/workflows/{controller}.yml@refs/heads/main'
     if (environment.get('GITHUB_SERVER_URL') != 'https://github.com'
             or environment.get('GITHUB_REF') != 'refs/heads/main'
             or environment.get('GITHUB_WORKFLOW_REF') != workflow
-            or environment.get('GITHUB_EVENT_NAME') not in {'push', 'workflow_dispatch'}
+            or environment.get('GITHUB_EVENT_NAME') not in events
             or not COMMIT.fullmatch(environment.get('GITHUB_SHA', ''))
             or environment.get('GITHUB_WORKFLOW_SHA') != environment['GITHUB_SHA']
             or any(not NUMBER.fullmatch(environment.get(key, '')) for key in
                    ['GITHUB_REPOSITORY_ID', 'GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT'])):
-        raise ValueError('packet publication requires the exact trusted main deploy workflow')
+        raise ValueError(f'packet publication requires the exact trusted main {controller} workflow')
     return repository
 
 
-def accepted_attempt(records, environment):
-    repository = require_context(environment)
+def accepted_attempt(records, environment, *, preview=False):
+    repository = require_context(environment, preview=preview)
     expected = (f'https://github.com/{repository}/actions/runs/{environment["GITHUB_RUN_ID"]}'
                 f'/attempts/{environment["GITHUB_RUN_ATTEMPT"]}')
     for record in records:
@@ -53,9 +55,17 @@ def accepted_attempt(records, environment):
     raise ValueError('packet attestation does not bind this workflow run and attempt')
 
 
-def admit(path, application, environment, capture=subprocess.check_output, private_proof=None):
-    repository = require_context(environment)
-    packet = Packet(path, application=application, environment=environment)
+def admit(path, application, environment, capture=subprocess.check_output, private_proof=None,
+          *, preview=None, registry_paths=''):
+    repository = require_context(environment, preview=preview is not None)
+    packet_environment = environment
+    if preview is not None:
+        import packet_preview
+        packet_preview.require_activation(preview, application, environment)
+        packet_environment = dict(environment, GITHUB_SHA=preview['head'])
+    packet = Packet(path, application=application, environment=packet_environment)
+    if preview is not None:
+        packet_preview.require_registry(packet.descriptor, registry_paths)
     renderer = document(packet.root / 'metadata/renderer.json')
     if (renderer.get('version') != 1 or renderer.get('release_digest') != packet.release_digest
             or renderer.get('renderer', {}).get('repository') != 'nicodes/komizo'):
@@ -63,19 +73,20 @@ def admit(path, application, environment, capture=subprocess.check_output, priva
     if private_proof is not None:
         admit_private(packet, environment, *private_proof)
     else:
-        admit_attestation(packet, repository, environment, capture)
+        admit_attestation(packet, repository, environment, capture, preview=preview is not None)
     packet.unchanged()
     return packet
 
 
-def admit_attestation(packet, repository, environment, capture):
+def admit_attestation(packet, repository, environment, capture, *, preview=False):
+    controller = 'preview' if preview else 'deploy'
     output = capture(['gh', 'attestation', 'verify', str(packet.root / 'inventory.json'), '--repo', repository,
-                      '--signer-workflow', repository + '/.github/workflows/deploy.yml',
+                      '--signer-workflow', f'{repository}/.github/workflows/{controller}.yml',
                       '--source-ref', 'refs/heads/main', '--source-digest', environment['GITHUB_SHA'],
                       '--deny-self-hosted-runners', '--format', 'json'], timeout=90)
     if len(output) > 4 << 20:
         raise ValueError('packet attestation response exceeds its bound')
-    accepted_attempt(json.loads(output), environment)
+    accepted_attempt(json.loads(output), environment, preview=preview)
 
 
 def admit_private(packet, environment, artifact_id, provider, check_run):
@@ -213,19 +224,27 @@ def main():
     parser.add_argument('--private-proof')
     parser.add_argument('--provider')
     parser.add_argument('--check-run')
+    parser.add_argument('--preview-plan', default='')
+    parser.add_argument('--preview-registry-paths', default='')
     args = parser.parse_args()
     event = workflow_run.read_event(os.environ)
     private = event.get('repository', {}).get('private')
     proof = (args.private_proof, args.provider, args.check_run)
     if (private is True and not all(proof)) or (private is False and any(proof)) or type(private) is not bool:
         raise ValueError('invocation needs the attestation mode for its actual repository visibility')
-    packet = admit(args.packet, args.application, os.environ, private_proof=proof if private else None)
+    preview = json.loads(args.preview_plan, object_pairs_hook=oci_registry.unique_object) if args.preview_plan else None
+    packet = admit(args.packet, args.application, os.environ, private_proof=proof if private else None,
+                   preview=preview, registry_paths=args.preview_registry_paths)
     published = publication.publish_with(packet, os.environ, ImageArchive)
     packet.unchanged()
     receipt = {'kind': 'komizo.packet-publication', 'version': 1, 'source': packet.descriptor['source'],
                'release_digest': packet.release_digest, 'inventory_digest': oci_registry.digest(packet.inventory_raw),
                'run_id': os.environ['GITHUB_RUN_ID'], 'run_attempt': os.environ['GITHUB_RUN_ATTEMPT'],
                'workflow_ref': os.environ['GITHUB_WORKFLOW_REF'], 'published': published}
+    if preview is not None:
+        import packet_preview
+        packet_preview.require_activation(preview, args.application, os.environ)
+        receipt['preview'] = preview
     with args.receipt.open('xb') as stream:
         stream.write(oci_registry.canonical(receipt))
 

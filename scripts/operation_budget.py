@@ -11,7 +11,7 @@ from authorize import api
 import submission
 import workflow_run
 
-LABELS = {'deliver': 'Deploy', 'effects': 'Preview', 'backup': 'Backup'}
+LABELS = {'deliver': 'Deploy', 'effects': 'Preview', 'backup': 'Backup', 'packet-preview': 'Apply preview packet'}
 
 
 def deadline(jobs, source, total_minutes, role, *, now=None, completed=False, phase_seconds=None):
