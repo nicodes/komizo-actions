@@ -18,10 +18,11 @@ import workflow_run
 MEMBERS = {'release.json', 'inventory.json', 'publication.json'}
 
 
-def admit(path, application, environment):
+def admit(path, application, environment, *, preview=None):
     descriptor = document(path / 'release.json')
     raw = read(path / 'release.json')
-    if release(descriptor, application, environment) != raw:
+    packet_environment = environment if preview is None else dict(environment, GITHUB_SHA=preview['head'])
+    if release(descriptor, application, packet_environment) != raw:
         raise ValueError('published packet descriptor is not canonical')
     digest = oci_registry.digest(raw)
     expected = {'kind': 'komizo.packet-publication', 'version': 1, 'source': descriptor['source'],
@@ -29,6 +30,8 @@ def admit(path, application, environment):
                 'run_id': environment['GITHUB_RUN_ID'], 'run_attempt': environment['GITHUB_RUN_ATTEMPT'],
                 'workflow_ref': environment['GITHUB_WORKFLOW_REF'],
                 'published': {name: artifact['reference'] for name, artifact in descriptor['artifacts'].items()}}
+    if preview is not None:
+        expected['preview'] = preview
     if document(path / 'publication.json') != expected:
         raise ValueError('publication does not match the exact accepted packet and invocation')
     return SimpleNamespace(descriptor=descriptor, release_digest=digest)
