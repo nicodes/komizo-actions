@@ -93,3 +93,49 @@ class PacketPublicationTest(unittest.TestCase):
             write(path / 'publication.json', {**receipt, 'published': {}})
             with self.assertRaisesRegex(ValueError, 'exact accepted packet'):
                 admit_publication(path, 'fixture', ENVIRONMENT)
+
+    def test_packet_history_requires_the_exact_ready_deploy_receipt(self):
+        from shutil import copyfile
+        from unittest.mock import patch
+        import packet_activation
+
+        with tempfile.TemporaryDirectory() as raw:
+            path = Path(raw)
+            descriptor, release_digest = packet(path)
+            receipt = {'kind': 'komizo.packet-publication', 'version': 1, 'source': descriptor['source'],
+                       'release_digest': release_digest, 'inventory_digest': oci_registry.digest((path / 'inventory.json').read_bytes()),
+                       'run_id': '1000', 'run_attempt': '2', 'workflow_ref': ENVIRONMENT['GITHUB_WORKFLOW_REF'],
+                       'published': {'web': descriptor['artifacts']['web']['reference']}}
+            write(path / 'publication.json', receipt)
+            operation = {'kind': 'komizo.operation', 'version': 1, 'application': 'fixture', 'instance': 'production',
+                         'operation_id': 'e' * 32, 'release_digest': release_digest, 'phase': 'ready',
+                         'ok': True, 'reconciliation_required': False}
+            write(path / 'komizo-operation.json', operation)
+            repo = {'full_name': 'example/fixture', 'id': 123}
+            source = ENVIRONMENT['GITHUB_SHA']
+            provider = 'f' * 40
+            workflow = '.github/workflows/deploy.yml'
+            run = {'id': 1000, 'head_sha': source, 'head_branch': 'main', 'event': 'workflow_dispatch',
+                   'path': workflow, 'repository': repo, 'head_repository': repo, 'run_attempt': 2,
+                   'referenced_workflows': [{'path': packet_activation.PROVIDER + '@' + provider, 'sha': provider}]}
+            job = {'id': 20, 'run_id': 1000, 'run_attempt': 2, 'head_sha': source, 'conclusion': 'success', 'name': 'Host / Deploy'}
+            deployment = {'revision': source, 'run_id': 1000, 'job_id': 20, 'deployment_id': 30, 'state': 'success'}
+            config = {'repository': 'example/fixture', 'application': 'fixture', 'workflow': workflow}
+
+            def lookup(route):
+                return run if route.endswith('/1000') else job
+
+            def retrieve(repository, revision, run, attempt, destination, lookup, *, prefix, members):
+                self.assertEqual((repository, revision, run, attempt), ('example/fixture', source, '1000', '2'))
+                destination.mkdir()
+                for name in members:
+                    copyfile(path / name, destination / name)
+                return destination
+
+            with patch.object(packet_activation.authorize, 'retrieve', side_effect=retrieve):
+                accepted = packet_activation.resolve(config, deployment, {}, self.fail, lookup)
+                self.assertEqual(accepted['operation'], operation)
+                self.assertEqual(accepted['current_state'], 'unobserved')
+                write(path / 'komizo-operation.json', {**operation, 'phase': 'prepared_stopped'})
+                with self.assertRaisesRegex(ValueError, 'successful exact ready operation'):
+                    packet_activation.resolve(config, deployment, {}, self.fail, lookup)
