@@ -77,8 +77,8 @@ jobs:
       shell: bash
       run: |
         set -euo pipefail
-        [[ "$KOMIZO_REF" =~ ^[a-f0-9]{40}$ && "$TIMEOUT_MINUTES" =~ ^[1-9][0-9]?$ ]]
-        (( TIMEOUT_MINUTES <= 35 ))
+        [[ "$KOMIZO_REF" =~ ^[a-f0-9]{40}$ && "$TIMEOUT_MINUTES" =~ ^[1-9][0-9]{0,2}$ ]]
+        (( TIMEOUT_MINUTES <= 180 ))
         provider="nicodes/komizo-actions/.github/workflows/deploy-packet.yml@$KOMIZO_REF"
         gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT" |
           jq -e --arg provider "$provider" --arg commit "$KOMIZO_REF" --arg source "$GITHUB_SHA" \
