@@ -18,6 +18,10 @@ name: Deploy packet
         description: Existing protected GitHub environment used for host authority
         type: string
         required: true
+      timeout-minutes:
+        description: Protected delivery runner deadline
+        type: number
+        default: 35
       health-urls:
         description: Whitespace-separated HTTPS readiness URLs for this application
         type: string
@@ -54,7 +58,7 @@ jobs:
     name: Deploy
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: ${{ inputs.timeout-minutes }}
     environment: ${{ inputs.environment }}
     concurrency:
       group: deploy-production
@@ -69,10 +73,12 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
         KOMIZO_REF: ${{ inputs.komizo-ref }}
+        TIMEOUT_MINUTES: ${{ inputs.timeout-minutes }}
       shell: bash
       run: |
         set -euo pipefail
-        [[ "$KOMIZO_REF" =~ ^[a-f0-9]{40}$ ]]
+        [[ "$KOMIZO_REF" =~ ^[a-f0-9]{40}$ && "$TIMEOUT_MINUTES" =~ ^[1-9][0-9]?$ ]]
+        (( TIMEOUT_MINUTES <= 35 ))
         provider="nicodes/komizo-actions/.github/workflows/deploy-packet.yml@$KOMIZO_REF"
         gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT" |
           jq -e --arg provider "$provider" --arg commit "$KOMIZO_REF" --arg source "$GITHUB_SHA" \
@@ -89,8 +95,9 @@ jobs:
     - name: Bind the original protected operation deadline
       env:
         GH_TOKEN: ${{ github.token }}
+        TIMEOUT_MINUTES: ${{ inputs.timeout-minutes }}
       shell: bash
-      run: python3 -I -B _packet_actions/scripts/operation_budget.py --job deliver --total-minutes 35
+      run: python3 -I -B _packet_actions/scripts/operation_budget.py --job deliver --total-minutes "$TIMEOUT_MINUTES"
     - name: Admit exact same-run publication before transport
       id: admission
       env:
