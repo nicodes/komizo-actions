@@ -84,8 +84,6 @@ def apply(plan, environment, *, accepted=None, urls=None, ttl=3600, submit=submi
     inspect = submission.request(application, instance, 'inspect', request_context, release_digest='current')
     observed = submit(config, inspect)
     installed = observed['installed']
-    if not observed['ok']:
-        raise ValueError('Preview inspection did not complete')
     if installed is None:
         return None
     remove = submission.request(application, instance, 'remove', request_context,

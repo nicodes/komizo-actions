@@ -3,6 +3,7 @@ from copy import deepcopy
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import packet_preview
@@ -112,6 +113,33 @@ class PacketPreviewTests(unittest.TestCase):
             packet_preview_effects.routes(plan, descriptor, 'different.test', 'none')
         with self.assertRaisesRegex(ValueError, 'admitted origin'):
             packet_preview_effects.health_path('//example.test/../../secret')
+
+    def test_native_inspection_admits_only_exact_instance_removal(self):
+        digest = 'sha256:' + '8' * 64
+        environment = dict(self.environment, KOMIZO_SSH_CONFIG='test', KOMIZO_REGISTRY_TOKEN='unused')
+        plan = dict(self.select(), action='down')
+        native_inspection = {'kind': 'komizo.instance', 'version': 1, 'application': 'fixture',
+                             'instance': 'pr-7', 'installed': None}
+
+        def request(application, instance, action, values, *, release_digest):
+            self.assertEqual((application, instance), ('fixture', 'pr-7'))
+            self.assertNotIn('KOMIZO_REGISTRY_TOKEN', values)
+            return (action, release_digest)
+
+        with patch.object(packet_preview_effects.submission, 'request', side_effect=request):
+            self.assertIsNone(packet_preview_effects.apply(plan, environment, submit=lambda *_: native_inspection))
+            receipt = {'ok': True, 'phase': 'prepared_stopped', 'release_digest': digest}
+            live = {**native_inspection, 'installed': {
+                'release_digest': digest, 'desired_running': True, 'operation_id': 'a' * 32,
+            }}
+            submitted = []
+
+            def submit(config, body):
+                submitted.append(body)
+                return live if body[0] == 'inspect' else receipt
+
+            self.assertEqual(packet_preview_effects.apply(plan, environment, submit=submit), receipt)
+            self.assertEqual(submitted, [('inspect', 'current'), ('remove', digest)])
 
 
 if __name__ == '__main__':
