@@ -1,4 +1,4 @@
-name: Attest private packet
+name: Attest packet private
 'on':
   workflow_call:
     inputs:

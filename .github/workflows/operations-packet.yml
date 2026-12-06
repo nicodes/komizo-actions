@@ -1,4 +1,4 @@
-name: Packet operations
+name: Operations packet
 'on':
   workflow_call:
     inputs:
