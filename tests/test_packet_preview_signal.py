@@ -1,5 +1,6 @@
 import sys
 import unittest
+from copy import deepcopy
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
@@ -58,6 +59,27 @@ class PreviewSignal(unittest.TestCase):
         self.assertIsNone(self.resolve())
         self.pull['head']['repo'] = {'id': 7}
         self.pull['labels'] = []
+        self.assertIsNone(self.resolve())
+
+    def test_closed_signal_rebinds_omitted_pr_metadata_to_the_exact_owned_head(self):
+        branch = 'fixture/preview'
+        self.run.update(pull_requests=[], head_sha=self.head, head_branch=branch)
+        self.pull.update(state='closed')
+        self.pull['head']['ref'] = branch
+        query = '?state=closed&head=owner%3Afixture%2Fpreview&base=main&per_page=100'
+        exact = deepcopy(self.pull)
+        self.responses[f'{self.route}/pulls{query}'] = [exact]
+        self.assertEqual(self.resolve(), {
+            'ref': 'main', 'inputs': {'action': 'down', 'pr': '11', 'expected-head': self.head}
+        })
+
+        self.pull['state'] = 'open'
+        self.assertIsNone(self.resolve())
+        self.pull['state'] = 'closed'
+        self.responses[f'{self.route}/pulls{query}'].append(dict(exact, number=12))
+        self.assertIsNone(self.resolve())
+        exact['head']['repo']['id'] = 8
+        self.responses[f'{self.route}/pulls{query}'] = [exact]
         self.assertIsNone(self.resolve())
 
     def test_workflow_attempt_and_main_are_verified(self):

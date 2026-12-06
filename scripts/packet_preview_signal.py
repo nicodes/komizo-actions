@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import sys
+from urllib.parse import urlencode
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from preview import api, read_event
@@ -24,6 +25,23 @@ def owned_request(pull, repository_id):
         and pull.get('base', {}).get('ref') == 'main'
         and pull.get('user', {}).get('login') != 'dependabot[bot]'
     )
+
+
+def closed_reference(current, repository, repository_id, lookup):
+    # GitHub can omit pull_requests when the associated pull request closes.
+    head = current.get('head_sha')
+    branch = current.get('head_branch')
+    if not isinstance(head, str) or not SHA.fullmatch(head) or not isinstance(branch, str) or not branch:
+        return None
+    query = urlencode({'state': 'closed', 'head': f'{repository.split("/")[0]}:{branch}',
+                       'base': 'main', 'per_page': 100})
+    candidates = lookup(f'repos/{repository}/pulls?{query}')
+    if not isinstance(candidates, list) or len(candidates) >= 100:
+        return None
+    exact = [pull for pull in candidates if pull.get('state') == 'closed'
+             and owned_request(pull, repository_id) and pull['head'].get('sha') == head
+             and pull['head'].get('ref') == branch]
+    return exact[0] if len(exact) == 1 else None
 
 
 def dispatch_input(event, environment, lookup):
@@ -61,9 +79,12 @@ def dispatch_input(event, environment, lookup):
         return None
 
     references = current.get('pull_requests', [])
-    if not isinstance(references, list) or len(references) != 1:
+    if not isinstance(references, list) or len(references) > 1:
         return None
-    reference = references[0]
+    closed_only = not references
+    reference = references[0] if references else closed_reference(current, repository, repository_id, lookup)
+    if reference is None:
+        return None
     number = reference.get('number')
     head = reference.get('head', {}).get('sha')
     if type(number) is not int or not 1 <= number <= 9999999999 or not isinstance(head, str) or not SHA.fullmatch(head):
@@ -71,6 +92,8 @@ def dispatch_input(event, environment, lookup):
 
     pull = lookup(f'{route}/pulls/{number}')
     if pull.get('number') != number or not owned_request(pull, repository_id) or pull['head'].get('sha') != head:
+        return None
+    if closed_only and pull.get('state') != 'closed':
         return None
     if pull['state'] == 'closed':
         action = 'down'
