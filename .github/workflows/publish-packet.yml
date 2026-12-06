@@ -22,14 +22,6 @@ name: Publish packet
         description: Native application identity in the release document
         type: string
         required: true
-      preview-plan:
-        description: Current protected preview selector output
-        type: string
-        default: ''
-      preview-registry-paths:
-        description: Comma-delimited exact registry repositories permitted for this preview
-        type: string
-        default: ''
     outputs:
       publication-artifact-id:
         description: Evidence for the exact publication performed by this run attempt
@@ -38,7 +30,7 @@ permissions: {}
 jobs:
   publish:
     name: Publish packet
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (inputs.preview-plan == '' && github.event_name == 'push') || (inputs.preview-plan != '' && github.event_name == 'issue_comment'))
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ inputs.timeout-minutes }}
     permissions:
@@ -57,16 +49,13 @@ jobs:
         PROOF_ARTIFACT_ID: ${{ inputs.proof-artifact-id }}
         PRIVATE: ${{ github.event.repository.private }}
         TIMEOUT_MINUTES: ${{ inputs.timeout-minutes }}
-        IS_PREVIEW: ${{ inputs.preview-plan != '' }}
       shell: bash
       run: |
         set -euo pipefail
         [[ "$TIMEOUT_MINUTES" =~ ^[1-9][0-9]{0,2}$ ]]
         (( TIMEOUT_MINUTES <= 180 ))
         [[ "$KOMIZO_REF" =~ ^[a-f0-9]{40}$ && "$PACKET_ARTIFACT_ID" =~ ^[1-9][0-9]{0,19}$ ]]
-        controller=deploy
-        if [[ "$IS_PREVIEW" == true ]]; then controller=preview; fi
-        expected_workflow="$GITHUB_REPOSITORY/.github/workflows/$controller.yml@refs/heads/main"
+        expected_workflow="$GITHUB_REPOSITORY/.github/workflows/deploy.yml@refs/heads/main"
         test "$GITHUB_WORKFLOW_REF" = "$expected_workflow"
         test "$GITHUB_WORKFLOW_SHA" = "$GITHUB_SHA"
         publisher="nicodes/komizo-actions/.github/workflows/publish-packet.yml@$KOMIZO_REF"
@@ -117,8 +106,6 @@ jobs:
         KOMIZO_REGISTRY_USER: ${{ github.repository_owner }}
         KOMIZO_REGISTRY_TOKEN: ${{ github.token }}
         APPLICATION: ${{ inputs.application }}
-        PREVIEW_PLAN: ${{ inputs.preview-plan }}
-        PREVIEW_REGISTRY_PATHS: ${{ inputs.preview-registry-paths }}
         KOMIZO_REF: ${{ inputs.komizo-ref }}
         PROOF_ARTIFACT_ID: ${{ inputs.proof-artifact-id }}
         PRIVATE: ${{ github.event.repository.private }}
@@ -130,11 +117,7 @@ jobs:
         if [[ "$PRIVATE" == true ]]; then
           proof=(--private-proof "$PROOF_ARTIFACT_ID" --provider "$KOMIZO_REF" --check-run "$PACKET_ATTESTER_CHECK_RUN")
         fi
-        preview=()
-        if [[ -n "$PREVIEW_PLAN" ]]; then
-          preview=(--preview-plan "$PREVIEW_PLAN" --preview-registry-paths "$PREVIEW_REGISTRY_PATHS")
-        fi
-        python3 -I -B _packet_actions/scripts/packet_publication.py packet "$APPLICATION" publication/publication.json "${proof[@]}" "${preview[@]}"
+        python3 -I -B _packet_actions/scripts/packet_publication.py packet "$APPLICATION" publication/publication.json "${proof[@]}"
         cp packet/release.json packet/inventory.json publication/
     - name: Retain publication and release identity
       id: evidence

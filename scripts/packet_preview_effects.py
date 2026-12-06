@@ -51,7 +51,7 @@ def require_provider(plan, provider, environment, lookup=authorize.api):
     references = {row['path']: row['sha'] for row in metadata.get('referenced_workflows', [])}
     expected = ['preview-packet-effects']
     if plan['action'] == 'up':
-        expected.append('publish-packet')
+        expected.append('publish-preview-packet')
     for name in expected:
         ref = f'nicodes/komizo-actions/.github/workflows/{name}.yml@{provider}'
         if references.get(ref) != provider:

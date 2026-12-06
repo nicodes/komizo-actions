@@ -115,6 +115,7 @@ class NativeWorkflowContext(unittest.TestCase):
         effects = {('deploy.yml', 'deliver'): '${{ inputs.environment }}',
                    ('deliver.yml', 'deliver'): '${{ inputs.environment }}',
                    ('deploy-packet.yml', 'deliver'): '${{ inputs.environment }}',
+                   ('preview-packet-effects.yml', 'apply'): '${{ inputs.environment }}',
                    ('pr-preview.yml', 'effects'): 'Preview', ('preview.yml', 'preview'): 'Preview'}
         value = job['environment']
         if (workflow, name) in effects:
@@ -144,6 +145,7 @@ class NativeWorkflowContext(unittest.TestCase):
             ('deploy.yml', 'deliver'), ('deliver.yml', 'deliver'), ('pr-preview.yml', 'effects'),
             ('preview.yml', 'preview'), ('backup.yml', 'backup'),
             ('deploy-packet.yml', 'deliver'), ('operations-packet.yml', 'backup'),
+            ('preview-packet-effects.yml', 'apply'),
             ('notify.yml', 'notify'), ('request-preview.yml', 'request'),
             ('verify-production.yml', 'verify')})
 
@@ -155,7 +157,8 @@ class NativeWorkflowContext(unittest.TestCase):
             with self.subTest(environment=value), self.assertRaises(AssertionError):
                 self.assert_environment_scope('notify.yml', 'notify', {'environment': value})
         for workflow, name, environment in [('deploy.yml', 'deliver', '${{ inputs.environment }}'),
-                                             ('pr-preview.yml', 'effects', 'Preview')]:
+                                             ('pr-preview.yml', 'effects', 'Preview'),
+                                             ('preview-packet-effects.yml', 'apply', '${{ inputs.environment }}')]:
             with self.subTest(workflow=workflow), self.assertRaises(AssertionError):
                 self.assert_environment_scope(workflow, name,
                                               {'environment': {'name': environment, 'deployment': False}})
