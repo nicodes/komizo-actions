@@ -18,29 +18,27 @@ jobs:
   ci:
     if: "${{ (github.event.pull_request.draft != true) }}"
     name: "${{ case(github.event.pull_request.draft == true, 'Draft - ', '') }}Test"
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
     - name: Check out source
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      uses: actions/checkout@v7
       with:
         persist-credentials: false
-        # History needed: lint runs Tools documentation-policy, whose public-history check rejects shallow clones and reads rev-list and log.
+        # History needed: the public documentation policy checks the source ancestry for private commits.
         fetch-depth: 0
         filter: blob:none
-    - name: Set up development tools
-      uses: nicodes/tools/setup@017e6b78a07778b98706b663d5f75dff96649419
-      env:
-        GH_TOKEN: ${{ github.token }}
+    - name: Set up pinned Akros and development tools
+      uses: ./.akros
       timeout-minutes: 5
     - name: Record tested integration identity
       if: github.event_name == 'pull_request'
       env:
         EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
       shell: bash
-      run: python3 "$TOOLS_ROOT/helpers/integration-identity.py"
+      run: python3 -I -B scripts/integration-identity.py
     - name: Upload artifacts
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      uses: actions/upload-artifact@v7
       if: github.event_name == 'pull_request'
       with:
         name: fleet-integration-${{ github.run_id }}-${{ github.run_attempt }}
@@ -49,7 +47,7 @@ jobs:
         retention-days: 7
         include-hidden-files: true
     - name: Prepare frozen authority counterexamples
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      uses: actions/checkout@v7
       timeout-minutes: 1
       with:
         repository: nicodes/tools
@@ -57,7 +55,7 @@ jobs:
         path: .artifacts/recipe-legacy-test-sdk
         persist-credentials: false
     - name: Prepare an obsolete SDK for explicit native reader refusals
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      uses: actions/checkout@v7
       timeout-minutes: 1
       with:
         repository: nicodes/tools
@@ -66,7 +64,7 @@ jobs:
         fetch-depth: 1
         persist-credentials: false
     - name: Prepare the accepted native Cookbook source for recipe controls
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      uses: actions/checkout@v7
       timeout-minutes: 1
       with:
         repository: nicodes/cookbook
@@ -75,7 +73,7 @@ jobs:
         fetch-depth: 1
         persist-credentials: false
     - name: Prepare the Cookbook provider's exact Tools dependency
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      uses: actions/checkout@v7
       timeout-minutes: 1
       with:
         repository: nicodes/tools
@@ -84,7 +82,7 @@ jobs:
         fetch-depth: 1
         persist-credentials: false
     - name: Prepare the accepted format 2 transport SDK for real envelope controls
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      uses: actions/checkout@v7
       timeout-minutes: 1
       with:
         repository: nicodes/tools
@@ -97,11 +95,13 @@ jobs:
       run: |-
         set -euo pipefail
         mise run check
+        git diff --exit-code HEAD
     permissions:
       contents: read
       attestations: read
     env:
       MISE_GITHUB_TOKEN: ${{ github.token }}
+      MISE_LOCKED: 'true'
       REQUIRE_CLEAN_HISTORY: ${{ !github.event.repository.private }}
       RECIPE_LEGACY_TEST_SDK: ${{ github.workspace }}/.artifacts/recipe-legacy-test-sdk
       RECIPE_TEST_SDK: ${{ github.workspace }}/.artifacts/recipe-test-sdk
