@@ -33,11 +33,12 @@ def api(path):
     return json.loads(raw, object_pairs_hook=registry.unique_object)
 
 
-def retrieve(repository, source, run, attempt, destination, lookup=api):
+def retrieve(repository, source, run, attempt, destination, lookup=api, *,
+             prefix='host-release', members=FILES, artifact_id=None):
     metadata = lookup(f'repos/{repository}/actions/runs/{run}/artifacts?per_page=100')
     if metadata.get('total_count') != len(metadata.get('artifacts', [])):
         raise ValueError('release authority needs complete same-run artifact metadata')
-    name = f'host-release-{source}-{run}-{attempt}'
+    name = f'{prefix}-{source}-{run}-{attempt}'
     found = [entry for entry in metadata['artifacts'] if entry.get('name') == name]
     if (len(found) != 1 or found[0].get('expired') is not False or type(found[0].get('id')) is not int
             or found[0]['id'] < 1 or type(found[0].get('size_in_bytes')) is not int
@@ -45,6 +46,8 @@ def retrieve(repository, source, run, attempt, destination, lookup=api):
             or not isinstance(found[0].get('digest'), str) or not registry.DIGEST.fullmatch(found[0]['digest'])):
         raise ValueError('release authority requires one exact immutable source/run/attempt artifact')
     selected = found[0]
+    if artifact_id is not None and str(selected['id']) != artifact_id:
+        raise ValueError('publication artifact differs from the accepted publisher output')
     # The signed GitHub artifact digest authenticates the whole ZIP before parsing.
     raw = submission.transport(['gh', 'api', '--method', 'GET', f"repos/{repository}/actions/artifacts/{selected['id']}/zip"],
                                input=b'', timeout=60, max_output=MAX_ARCHIVE)
@@ -53,7 +56,7 @@ def retrieve(repository, source, run, attempt, destination, lookup=api):
     destination.mkdir(mode=0o700, parents=True, exist_ok=False)
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
         entries = archive.infolist()
-        if len(entries) != len(FILES) or {entry.filename for entry in entries} != FILES:
+        if len(entries) != len(members) or {entry.filename for entry in entries} != members:
             raise ValueError('publication evidence artifact is not closed')
         for entry in entries:
             mode = entry.external_attr >> 16 & 0o170000

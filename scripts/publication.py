@@ -63,12 +63,16 @@ def publish(packet, tools, environment, *, registry_factory=oci_registry.Registr
     spec = importlib.util.spec_from_file_location('_publisher_oci_archive', Path(tools) / 'helpers/oci_archive.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    return publish_with(packet, environment, module.OCIArchive, registry_factory=registry_factory)
+
+
+def publish_with(packet, environment, archive_type, *, registry_factory=oci_registry.Registry):
     archives = {}
     # Validate every image before obtaining credentials or creating registry effects.
     with ExitStack() as stack:
         for name, artifact in packet.descriptor['artifacts'].items():
             if artifact['kind'] == 'image':
-                archive = stack.enter_context(module.OCIArchive(packet.root / ('images/' + name + '.oci.tar'),
+                archive = stack.enter_context(archive_type(packet.root / ('images/' + name + '.oci.tar'),
                     expected_reference=artifact['reference'], expected_config=artifact['config_digest']))
                 labels = archive.metadata['config'].get('config', {}).get('Labels', {})
                 if (archive.metadata['manifest_digest'] != artifact['digest']
