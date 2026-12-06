@@ -247,7 +247,8 @@ class DeployedDependencies(unittest.TestCase):
             'lock_installed':'/usr/share/demo/render.Cargo.lock','binaries':['/app/evaluate']})
         self.write()
         deployed = SimpleNamespace(load_config=lambda path: self.deployment,
-            deployed_releases=lambda repository, environment: [{'revision':self.revision}],
+            deployed_releases=lambda repository, environment: [{'revision':self.revision, 'run_id': 123}],
+            api=lambda path, environment: {'referenced_workflows': []},
             activation_for_deployment=lambda config,deployment,environment: {'scope':'activation_at_time','current_state':'unobserved',
                 'descriptor':{'source':{'revision':self.revision},'artifacts':{name:{'config_digest':self.identity,'platform':'linux/amd64'} for name in ['api','gate']}},
                 'operation':{'phase':'ready','operation_id':'f'*32},'proof':{'artifact_digest':'sha256:'+'c'*64}},

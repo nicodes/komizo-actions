@@ -58,6 +58,10 @@ spec.loader.exec_module(transport)
 
 
 def export(project, config, tools, directory, environment):
+    capture_encrypted(project, directory, environment)
+
+
+def capture_encrypted(project, directory, environment):
     transport.refuse_storage_credentials(environment)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import backup_submission

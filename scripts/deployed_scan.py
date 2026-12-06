@@ -10,7 +10,11 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
+import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import packet_activation
 
 SHA = re.compile('[a-f0-9]{40}')
 IMAGE_ID = re.compile('sha256:[a-f0-9]{64}')
@@ -300,7 +304,8 @@ def scan(root, path, tools, environment=None, *, activation_reader_root):
     results, failures, activations = [], [], []
     for deployment in deployments:
         revision=deployment['revision']
-        accepted=resolver(config,deployment,environment)
+        accepted=packet_activation.resolve(config, deployment, environment, resolver,
+                                           lambda request: deployed.api(request, environment))
         if (not isinstance(accepted,dict) or accepted.get('scope')!='activation_at_time'
                 or accepted.get('current_state')!='unobserved'):
             raise ValueError('dependency audit has no authenticated historical activation scope')

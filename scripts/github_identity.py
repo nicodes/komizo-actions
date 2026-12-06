@@ -6,7 +6,7 @@ import urllib.parse
 
 
 def identity(environment, audience):
-    if (not isinstance(audience, str) or not audience.startswith(('komizo-request:sha256:', 'komizo-release:sha256:'))
+    if (not isinstance(audience, str) or not audience.startswith(('komizo-request:sha256:', 'komizo-release:sha256:', 'komizo-packet:sha256:'))
             or not re.fullmatch('[a-f0-9]{64}', audience.rsplit(':', 1)[-1])):
         raise ValueError('Actions identity requires a bound Komizo audience')
     url = urllib.parse.urlsplit(environment.get('ACTIONS_ID_TOKEN_REQUEST_URL', ''))

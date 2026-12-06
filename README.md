@@ -1,8 +1,8 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: a07ea4cbd642668be2ce924942fa80284fc4c4e434702b970d06ff600abfd449 -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 16a4d62275de7dc437906261ef707a8eac6e30865a5b75c7f4ae763b6269a28b -->
 
 # Komizo Actions
 
-GitHub adapters for immutable application releases, protected host submission, previews, readiness checks and encrypted backup transport. Pin actions and reusable workflows to reviewed full commits. Host policy independently authorizes each application, workflow and action.
+GitHub adapters for immutable application releases, protected host submission, previews, readiness checks and encrypted backup transport. Pin actions and reusable workflows to reviewed full commits. Host policy independently authorizes repository and environment identity and the admitted application actions.
 
 ## Source and release preparation
 
@@ -12,9 +12,18 @@ Applications declare native workloads in `deploy/application.toml`. Complete sou
 
 `application-publication` consumes complete same-run evidence and emits an immutable six-record host release artifact. Queued host effects run in the pinned `deploy.yml` workflow. Its final authorizer checks publication, complete validation, source, current main or pull request and pinned providers immediately before minting the release proof. Source validation, publication and installed application acceptance remain distinct evidence. Delivery retains a small typed operation-metadata artifact separately from encrypted backup files. Historical dependency audits require an exact successful ready-operation receipt and report `activation_at_time` with `current_state = "unobserved"`. A staged stopped release cannot satisfy that scope; current host state requires independently authenticated inspection. The reusable `deliver.yml` runs build, test, backup, publication, deployment, health, readiness, failure reporting and notification as ordered steps of one `Deploy` job, so each step checks the files and job identity of the same run instead of proving what another job did.
 
+## Akros packets
+
+An app-owned `deploy.yml` builds and tests the source on a read-only runner, then uploads its Akros packet. Use `Build and test delivery` for the acceptance job and `Attest packet` for the inventory attestation. The packet artifact is named `komizo-packet-<source>-<run>-<attempt>`.
+
+- Public repositories attest `inventory.json` from the exact app workflow and current attempt. Private repositories use the pinned `attest-packet-private.yml` workflow to sign the inventory with an audience-bound GitHub OIDC proof, retained as a private Actions artifact.
+- `publish-packet.yml` admits the tested packet and uploads its exact OCI payloads. Supply the packet artifact ID, the immutable Komizo Actions revision and the application identity. Private callers also supply the attester's proof artifact ID.
+- `deploy-packet.yml` consumes the resulting publication artifact ID from the same attempt, rechecks protected main, and submits the native release with fresh host authority. Supply the protected environment and named submission key. Configure encrypted backup capture for stateful deployments and provide the declared readiness URLs as needed.
+- `operations-packet.yml` accepts scheduled and manual calls from the app's `ops.yml`. It retains the encrypted pair or the typed absent or stopped result. Optional object-store upload uses only the explicitly named runner credentials.
+
 ## Workflow names
 
-Workflow filenames match their sentence-case titles: `Build and test` uses `build-and-test.yml`, `Deploy` uses `deploy.yml`, and `PR preview` uses `pr-preview.yml`. Jobs use short role names such as `Test`, `Publish`, `Deploy`, `Readiness`, `Backup` and `Report`. These labels also identify jobs in same-run evidence checks; update the reviewed Actions pin and generated callers together. Host policy independently authorizes the exact workflow paths and commits. Retired filenames and job labels are rejected.
+Workflow filenames match their sentence-case titles: `Build and test` uses `build-and-test.yml`, `Deploy` uses `deploy.yml`, and `PR preview` uses `pr-preview.yml`. Jobs use short role names such as `Test`, `Publish`, `Deploy`, `Readiness`, `Backup` and `Report`. These labels also identify jobs in same-run evidence checks; update the reviewed Actions pin and generated callers together. The delivery adapters confirm the invoking workflow and immutable provider revision. Retired filenames and job labels are rejected.
 
 ## Host submission
 

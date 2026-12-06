@@ -5,11 +5,13 @@ import os
 import re
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
 spec = importlib.util.spec_from_file_location('checked_activation_reader', ROOT / 'scripts/activation_reader.py')
 reader = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(reader)
@@ -122,7 +124,7 @@ class ActivationReader(unittest.TestCase):
 class PinnedReaderAcceptsDeliveryAdapters(unittest.TestCase):
     """The reader audits deployments made by every delivery workflow in this repository."""
 
-    def test_pinned_reader_names_every_workflow_that_has_a_deliver_job(self):
+    def test_readers_name_every_workflow_that_has_a_deliver_job(self):
         import urllib.error
         import urllib.request
         identity = reader.identity()
@@ -136,7 +138,13 @@ class PinnedReaderAcceptsDeliveryAdapters(unittest.TestCase):
         providers = sorted(path.name for path in (ROOT / '.github/workflows').glob('*.yml')
                            if re.search(r'^  deliver:\s*$', path.read_text(), re.M))
         self.assertIn('deliver.yml', providers)
+        import packet_activation
         for name in providers:
             with self.subTest(workflow=name):
-                self.assertIn("'" + name + "'", source,
-                              'pinned reader does not accept deployments made by ' + name)
+                if name == packet_activation.WORKFLOW:
+                    sha = '1' * 40
+                    path = f'nicodes/komizo-actions/.github/workflows/{name}@{sha}'
+                    self.assertEqual(packet_activation.adapter({'referenced_workflows': [{'path': path, 'sha': sha}]}), sha)
+                else:
+                    self.assertIn("'" + name + "'", source,
+                                  'pinned reader does not accept deployments made by ' + name)
