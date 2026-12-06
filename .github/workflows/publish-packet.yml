@@ -52,7 +52,8 @@ jobs:
       shell: bash
       run: |
         set -euo pipefail
-        [[ "$TIMEOUT_MINUTES" =~ ^[1-9][0-9]?$ ]] && (( TIMEOUT_MINUTES <= 30 ))
+        [[ "$TIMEOUT_MINUTES" =~ ^[1-9][0-9]{0,2}$ ]]
+        (( TIMEOUT_MINUTES <= 180 ))
         [[ "$KOMIZO_REF" =~ ^[a-f0-9]{40}$ && "$PACKET_ARTIFACT_ID" =~ ^[1-9][0-9]{0,19}$ ]]
         expected_workflow="$GITHUB_REPOSITORY/.github/workflows/deploy.yml@refs/heads/main"
         test "$GITHUB_WORKFLOW_REF" = "$expected_workflow"
