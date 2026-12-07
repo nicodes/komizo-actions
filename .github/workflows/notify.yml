@@ -2,10 +2,14 @@ name: Notify
 'on':
   workflow_call:
     inputs:
-      cookbook-ref:
-        description: Recipe identity metadata only; notification loads no recipe SDK
+      source-ref:
+        description: Optional caller source identity metadata
         type: string
-        required: true
+        default: ''
+      cookbook-ref:
+        description: Deprecated alias for source-ref
+        type: string
+        default: ''
       komizo-ref:
         type: string
         required: true
@@ -53,6 +57,15 @@ jobs:
     permissions:
       contents: read
     steps:
+    - name: Validate source identity metadata
+      env:
+        SOURCE_REF: ${{ inputs.source-ref }}
+        LEGACY_SOURCE_REF: ${{ inputs.cookbook-ref }}
+      run: |
+        if [[ -n "$SOURCE_REF" && -n "$LEGACY_SOURCE_REF" && "$SOURCE_REF" != "$LEGACY_SOURCE_REF" ]]; then
+          printf 'Specify one source identity or pass the same value to both inputs.\n' >&2
+          exit 64
+        fi
     - name: Check out deployment actions
       uses: actions/checkout@v7
       timeout-minutes: ${{ fromJSON(inputs.notify-step-timeouts).checkout }}
