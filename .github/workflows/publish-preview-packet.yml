@@ -98,14 +98,14 @@ jobs:
           jq -e --arg name "$artifact_name" --arg run "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" \
             '.name == $name and (.workflow_run.id | tostring) == $run and .workflow_run.head_sha == $sha and .expired == false' >/dev/null
     - name: Check out the exact publication adapter
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      uses: actions/checkout@v7
       with:
         repository: nicodes/komizo-actions
         ref: ${{ inputs.komizo-ref }}
         persist-credentials: false
         path: _packet_actions
     - name: Download the exact current-attempt packet
-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      uses: actions/download-artifact@v8
       with:
         artifact-ids: ${{ inputs.packet-artifact-id }}
         path: packet
@@ -133,7 +133,7 @@ jobs:
         cp packet/release.json packet/inventory.json publication/
     - name: Retain publication and release identity
       id: evidence
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      uses: actions/upload-artifact@v7
       with:
         name: komizo-publication-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
         path: publication/

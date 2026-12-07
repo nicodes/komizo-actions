@@ -34,7 +34,7 @@ jobs:
           relation=$(gh api "repos/nicodes/komizo-actions/compare/$KOMIZO_REF...main" --jq .status)
           [[ "$relation" == ahead || "$relation" == identical ]]
       - name: Check out the exact preview dispatcher
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@v7
         with:
           repository: nicodes/komizo-actions
           ref: ${{ inputs.komizo-ref }}

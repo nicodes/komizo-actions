@@ -32,7 +32,7 @@ jobs:
       SOURCE: ${{ inputs.sha }}
     steps:
       - name: Check out source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@v7
         with:
           # History needed: Release publication reads remote main and tags and creates a tag; keep history and tags intact.
           fetch-depth: 0
@@ -50,7 +50,7 @@ jobs:
       - name: Admit complete trusted CI and pack exact source
         run: python3 -I -B scripts/release.py pack "$VERSION" "$SOURCE"
       - name: Attest exact source archive
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: .artifacts/release/*.tar.gz
       - name: Recheck current main and publish without replacing versions
