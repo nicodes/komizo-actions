@@ -10,7 +10,7 @@ import re
 import subprocess
 
 REPO = 'nicodes/komizo-actions'
-WORKFLOW = 'build-and-test.yml'
+WORKFLOW = 'ci.yml'
 WORKFLOW_PATH = '.github/workflows/' + WORKFLOW
 APP_ID = 15368
 SHA = re.compile(r'[a-f0-9]{40}\Z')
@@ -60,7 +60,7 @@ def trusted_ci(merged):
     require(
         type(workflow_id) is int and workflow_id > 0
         and workflow.get('path') == WORKFLOW_PATH
-        and workflow.get('name') == 'Build and test',
+        and workflow.get('name') == 'ci',
         "wrong CI workflow",
     )
     runs = pages(

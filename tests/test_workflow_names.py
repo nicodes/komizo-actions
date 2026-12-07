@@ -22,19 +22,17 @@ class WorkflowNames(unittest.TestCase):
 
     def test_dependency_trigger_and_policy_select_the_current_test_workflow(self):
         directory = ROOT / '.github/workflows'
-        build = yaml.safe_load((directory / 'build-and-test.yml').read_text())
-        dependency = yaml.safe_load((directory / 'dependency-policy.yml').read_text())
-        policy = tomllib.loads((ROOT / '.github/dependency-policy.toml').read_text())
-        self.assertEqual(build['name'], 'Build and test')
-        self.assertEqual(dependency['on']['workflow_run']['workflows'], [build['name']])
-        self.assertEqual(policy['ci_workflow'], 'build-and-test.yml')
-        self.assertEqual(policy['dispatch_workflow'], 'build-and-test.yml')
+        build = yaml.safe_load((directory / 'ci.yml').read_text())
+        dependency = yaml.safe_load((directory / 'merge.yml').read_text())
+        policy = tomllib.loads((ROOT / 'akros.toml').read_text())['merge']
+        self.assertEqual(build['name'], 'ci')
+        self.assertEqual(dependency[True]['workflow_run']['workflows'], [build['name']])
+        self.assertTrue(policy['validate_stale'])
+        self.assertEqual(policy['required_checks'], ['Build and test'])
         aggregate = build['jobs']['build-test']
-        draft_prefix = "${{ case(github.event.pull_request.draft == true, 'Draft - ', '') }}"
-        self.assertTrue(aggregate['name'].startswith(draft_prefix))
-        self.assertEqual(policy['required_checks'], [aggregate['name'].removeprefix(draft_prefix)])
-        self.assertIn(policy['integration_job'], aggregate['needs'])
-        self.assertEqual(build['jobs'][policy['integration_job']]['name'], draft_prefix + 'Test')
+        self.assertIn('github.event.pull_request.draft != true', aggregate['if'])
+        self.assertIn('ci', aggregate['needs'])
+        self.assertIn('Validate dependency merge', build['jobs']['ci']['name'])
 
 
 if __name__ == '__main__': unittest.main()

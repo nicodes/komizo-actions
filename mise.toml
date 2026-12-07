@@ -4,10 +4,9 @@
 "node" = "26.7.0"
 "actionlint" = "1.7.12"
 "shellcheck" = "0.11.0"
-"github:nicodes/akros" = "0.0.18"
+"github:nicodes/akros" = "0.0.23"
 
 [env]
-TOOLS_ROOT = "{{ get_env(name='TOOLS_ROOT', default=config_root ~ '/.ci-tools') }}"
 GOTOOLCHAIN = "local"
 PYTHONDONTWRITEBYTECODE = "1"
 
@@ -33,7 +32,7 @@ run = "bash scripts/with-python.sh bash scripts/integration.sh"
 depends = ["install"]
 
 [tasks."dependency-maintenance"]
-run = ["python3 \"$TOOLS_ROOT/helpers/watch-tools.py\""]
+run = ["mkdir -p .artifacts", "mise outdated --local --bump --json > .artifacts/tool-updates.json"]
 
 [tasks."security-scan"]
 run = ["bash -euo pipefail -c 'python3 -m venv \"$RUNNER_TEMP/fleet-security-scan\"\n\"$RUNNER_TEMP/fleet-security-scan/bin/python\" -m pip install --disable-pip-version-check pip-audit==2.10.1\n\"$RUNNER_TEMP/fleet-security-scan/bin/python\" -m pip_audit -r requirements-yaml.txt'"]

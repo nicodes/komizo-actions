@@ -1,0 +1,142 @@
+name: ci
+run-name: >-
+  ${{ inputs.head != '' && format('validate #{0} {1} {2}', inputs.pr, inputs.head, inputs.source) ||
+      (github.event.pull_request.draft == true && format('Draft PR #{0}', github.event.pull_request.number)) ||
+      github.event.pull_request.title || github.event.head_commit.message || github.ref_name }}
+'on':
+  pull_request:
+    types:
+    - opened
+    - synchronize
+    - reopened
+    - ready_for_review
+  push:
+    branches:
+    - main
+  merge_group: null
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Expected exact main revision
+        type: string
+      pr:
+        description: Pull request number for proposed merge validation
+        type: string
+      head:
+        description: Exact dependency pull request head
+        type: string
+permissions: {}
+jobs:
+  ci:
+    if: github.event.pull_request.draft != true
+    name: "${{ case(github.event.pull_request.draft == true, 'Draft - Test', inputs.head != '', 'Validate dependency merge', 'Test') }}"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+    - name: Check out source
+      uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+        # History needed: the public documentation policy checks the source ancestry for private commits.
+        fetch-depth: 0
+        filter: ${{ inputs.head == '' && 'blob:none' || '' }}
+    - name: Confirm dispatched source
+      if: github.event_name == 'workflow_dispatch' && inputs.source != ''
+      env:
+        AKROS_BASE: ${{ inputs.source }}
+      run: test "$GITHUB_SHA" = "$AKROS_BASE" && test "$(git rev-parse HEAD)" = "$AKROS_BASE"
+    - name: Prepare proposed dependency merge
+      id: merge
+      if: inputs.head != ''
+      env:
+        AKROS_BASE: ${{ inputs.source }}
+        AKROS_HEAD: ${{ inputs.head }}
+        AKROS_PR: ${{ inputs.pr }}
+      run: |
+        set -euo pipefail
+        test "$GITHUB_ACTOR" = 'github-actions[bot]'
+        test "$GITHUB_REF" = refs/heads/main
+        test "$GITHUB_SHA" = "$AKROS_BASE"
+        test "$(git rev-parse HEAD)" = "$AKROS_BASE"
+        [[ "$AKROS_HEAD" =~ ^[0-9a-f]{40}$ ]]
+        [[ "$AKROS_PR" =~ ^[1-9][0-9]{0,14}$ ]]
+        git -c user.name=Akros -c user.email=akros@example.invalid -c commit.gpgsign=false \
+          merge --no-ff --no-edit "$AKROS_HEAD"
+        test "$(git show -s --format=%P HEAD)" = "$AKROS_BASE $AKROS_HEAD"
+        printf 'tree=%s\n' "$(git show -s --format=%T HEAD)" >> "$GITHUB_OUTPUT"
+        printf 'SOURCE_COMMIT=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+    - name: Set up pinned Akros and development tools
+      uses: ./.akros
+      timeout-minutes: 5
+    - name: Record tested integration identity
+      if: github.event_name == 'pull_request'
+      env:
+        EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+      shell: bash
+      run: python3 -I -B scripts/integration-identity.py
+    - name: Upload artifacts
+      uses: actions/upload-artifact@v7
+      if: github.event_name == 'pull_request'
+      with:
+        name: fleet-integration-${{ github.run_id }}-${{ github.run_attempt }}
+        path: .artifacts/fleet-integration.json
+        if-no-files-found: error
+        retention-days: 7
+        include-hidden-files: true
+    - name: Test
+      shell: bash
+      run: |-
+        set -euo pipefail
+        mise run check
+        git diff --exit-code HEAD
+    - name: Validated tree ${{ steps.merge.outputs.tree }}
+      if: inputs.head != ''
+      env:
+        AKROS_TREE: ${{ steps.merge.outputs.tree }}
+      run: |
+        set -euo pipefail
+        test "$(git show -s --format=%T HEAD)" = "$AKROS_TREE"
+        git diff --quiet HEAD --
+    permissions:
+      contents: read
+    env:
+      MISE_GITHUB_TOKEN: ${{ github.token }}
+      MISE_LOCKED: 'true'
+      REQUIRE_CLEAN_HISTORY: ${{ !github.event.repository.private }}
+
+  build-test:
+    name: "${{ case(github.event.pull_request.draft == true, 'Draft - ', '') }}Build and test"
+    if: always() && github.event.pull_request.draft != true && inputs.head == ''
+    needs: [ci]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    permissions: {}
+    steps:
+    - name: Require the complete current source validation
+      timeout-minutes: 1
+      env:
+        RESULTS: ${{ toJSON(needs) }}
+      run: |
+        python3 -I -B - <<'PYTHON'
+        import json
+        import os
+
+        raw = os.environ['RESULTS']
+        if len(raw.encode()) > 32768:
+            raise SystemExit('Source dependency results exceed their finite bound')
+        def unique(pairs):
+            result = {}
+            for key, value in pairs:
+                if key in result:
+                    raise ValueError('Duplicate source dependency result field')
+                result[key] = value
+            return result
+        results = json.loads(raw, object_pairs_hook=unique)
+        if not isinstance(results, dict) or set(results) != {'ci'}:
+            raise SystemExit('Build and test requires the complete canonical dependency set')
+        test = results['ci']
+        if (not isinstance(test, dict) or set(test) != {'result', 'outputs'}
+                or not isinstance(test['outputs'], dict) or test['result'] != 'success'):
+            raise SystemExit('Incomplete current source validation')
+        print('Complete current source validation passed')
+        PYTHON
