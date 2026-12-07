@@ -73,44 +73,44 @@ checksum = "sha256:498e76d61bbe87d2306f65fed60ae86b6b0c8ee2da709f83202808db1a09e
 url = "https://github.com/oven-sh/bun/releases/download/bun-v1.4.1/bun-darwin-x64-baseline.zip"
 
 [[tools."github:nicodes/akros"]]
-version = "0.0.18"
+version = "0.0.23"
 backend = "github:nicodes/akros"
-specifiers = ["0.0.18"]
-
-[tools."github:nicodes/akros"."platforms.macos-arm64"]
-checksum = "sha256:b2c475295628a4c20a062f8e1b8b594a4e9832bd17e644cb7cfc4661ac00617b"
-url = "https://github.com/nicodes/akros/releases/download/v0.0.18/akros-v0.0.18-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/nicodes/akros/releases/assets/840217831"
-provenance = "github-attestations"
-
-[tools."github:nicodes/akros"."platforms.windows-arm64"]
-checksum = "sha256:b8100b31bbd39eafc00287e641a64664ec7c6df5d3cb017fac32a818ecf22b29"
-url = "https://github.com/nicodes/akros/releases/download/v0.0.18/akros-v0.0.18-aarch64-pc-windows-msvc.zip"
-url_api = "https://api.github.com/repos/nicodes/akros/releases/assets/840217828"
-provenance = "github-attestations"
+specifiers = ["0.0.23"]
 
 [tools."github:nicodes/akros"."platforms.linux-arm64"]
-checksum = "sha256:1c5b3baf6505ff937a3a5ce39fada2a7aa458c8364ba62cf588630ec43103e09"
-url = "https://github.com/nicodes/akros/releases/download/v0.0.18/akros-v0.0.18-aarch64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/nicodes/akros/releases/assets/840217829"
-provenance = "github-attestations"
-
-[tools."github:nicodes/akros"."platforms.macos-x64"]
-checksum = "sha256:86b043b6716b6b9af39f369ad12542632b15e509094a263a9db79e270d296f01"
-url = "https://github.com/nicodes/akros/releases/download/v0.0.18/akros-v0.0.18-x86_64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/nicodes/akros/releases/assets/840217830"
-provenance = "github-attestations"
-
-[tools."github:nicodes/akros"."platforms.windows-x64"]
-checksum = "sha256:5a9999c4aaecb32312316f082d165f27018d0c667c1eb2c6db9060cd89da682a"
-url = "https://github.com/nicodes/akros/releases/download/v0.0.18/akros-v0.0.18-x86_64-pc-windows-msvc.zip"
-url_api = "https://api.github.com/repos/nicodes/akros/releases/assets/840217860"
+checksum = "sha256:46393924fc3760ce13c59d221d4b4c6374d233cb4e707c5e6356d09b5bd8c05f"
+url = "https://github.com/nicodes/akros/releases/download/v0.0.23/akros-v0.0.23-aarch64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/nicodes/akros/releases/assets/844291408"
 provenance = "github-attestations"
 
 [tools."github:nicodes/akros"."platforms.linux-x64"]
-checksum = "sha256:73c44e8afaac3435d5d08faf669d53b3eac139348a835ea9f07c48358610fbab"
-url = "https://github.com/nicodes/akros/releases/download/v0.0.18/akros-v0.0.18-x86_64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/nicodes/akros/releases/assets/840217875"
+checksum = "sha256:29ad50c270889dadd1f9c8da5118a055786e55cf7d3389a0ff36f3544e3372b3"
+url = "https://github.com/nicodes/akros/releases/download/v0.0.23/akros-v0.0.23-x86_64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/nicodes/akros/releases/assets/844291461"
+provenance = "github-attestations"
+
+[tools."github:nicodes/akros"."platforms.macos-arm64"]
+checksum = "sha256:a12a562ff0d7415932dfafeaaa06598242a733cfe5932d86420e1a965b90ef8d"
+url = "https://github.com/nicodes/akros/releases/download/v0.0.23/akros-v0.0.23-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/nicodes/akros/releases/assets/844291406"
+provenance = "github-attestations"
+
+[tools."github:nicodes/akros"."platforms.macos-x64"]
+checksum = "sha256:320973200a047548a367806c6455459fec2280bba696e2bf4c2ba96429afb263"
+url = "https://github.com/nicodes/akros/releases/download/v0.0.23/akros-v0.0.23-x86_64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/nicodes/akros/releases/assets/844291411"
+provenance = "github-attestations"
+
+[tools."github:nicodes/akros"."platforms.windows-arm64"]
+checksum = "sha256:6d54aaef490af43c4e1fcda337633f538a15252dbe76bcf025b33ed6ae2959f4"
+url = "https://github.com/nicodes/akros/releases/download/v0.0.23/akros-v0.0.23-aarch64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/nicodes/akros/releases/assets/844291414"
+provenance = "github-attestations"
+
+[tools."github:nicodes/akros"."platforms.windows-x64"]
+checksum = "sha256:a20e51ea80aa1ee1e7c89b2458c4c2ce474d0224a9a4eea8d6789214f06f8a88"
+url = "https://github.com/nicodes/akros/releases/download/v0.0.23/akros-v0.0.23-x86_64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/nicodes/akros/releases/assets/844291447"
 provenance = "github-attestations"
 
 [[tools.node]]

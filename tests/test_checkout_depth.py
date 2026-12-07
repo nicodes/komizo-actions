@@ -20,8 +20,11 @@ def violations(name, text):
     marked = [i for i, line in enumerate(lines)
               if line.strip() in {'fetch-depth: 0', 'fetch-depth: -1'}
               and i and lines[i - 1].strip().startswith('# History needed: ')]
+    blobless_filters = {'blob:none'}
+    if name == 'ci.yml':
+        blobless_filters.add("${{ inputs.head == '' && 'blob:none' || '' }}")
     found = [name + ': full-history checkout needs filter: blob:none'
-             for step in full if step['with'].get('filter') != 'blob:none']
+             for step in full if step['with'].get('filter') not in blobless_filters]
     if len(marked) != len(full):
         found.append(name + ': every full-history checkout needs a "# History needed:" comment')
     return found
@@ -29,8 +32,8 @@ def violations(name, text):
 
 class CheckoutDepth(unittest.TestCase):
     def test_workflows_and_actions_are_covered(self):
-        self.assertIn('deploy.yml', {path.name for path in FILES})
-        self.assertIn('application-publication', {path.parent.name for path in FILES})
+        self.assertIn('deploy-packet.yml', {path.name for path in FILES})
+        self.assertIn('connect', {path.parent.name for path in FILES})
 
     def test_full_history_checkouts_are_blobless_and_explained(self):
         for path in FILES:

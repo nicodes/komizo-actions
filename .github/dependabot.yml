@@ -11,8 +11,6 @@ updates:
       patterns:
       - '*'
       exclude-patterns:
-      - nicodes/tools/*
-      - nicodes/cicd/*
       - nicodes/komizo-actions/*
       - aviorstudio/gdam-actions/*
       - '*clerk*'
@@ -38,8 +36,6 @@ updates:
       - patch
     managed-releases:
       patterns:
-      - nicodes/tools/*
-      - nicodes/cicd/*
       - nicodes/komizo-actions/*
       - aviorstudio/gdam-actions/*
       update-types:
@@ -50,8 +46,6 @@ updates:
       patterns:
       - '*'
       exclude-patterns:
-      - nicodes/tools/*
-      - nicodes/cicd/*
       - nicodes/komizo-actions/*
       - aviorstudio/gdam-actions/*
       - '*clerk*'

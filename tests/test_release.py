@@ -97,10 +97,10 @@ class CompleteTrustedCI(unittest.TestCase):
         self.source = 'a'*40
         self.workflow_id = 123456
         self.fixtures = {
-            'actions/workflows/build-and-test.yml': {'id': self.workflow_id,
-                'path': '.github/workflows/build-and-test.yml', 'name': 'Build and test'},
+            'actions/workflows/ci.yml': {'id': self.workflow_id,
+                'path': '.github/workflows/ci.yml', 'name': 'ci'},
             f'actions/workflows/{self.workflow_id}/runs': {'workflow_runs': [{'id': 10}]},
-            'actions/runs/10': {'workflow_id': self.workflow_id, 'path': '.github/workflows/build-and-test.yml',
+            'actions/runs/10': {'workflow_id': self.workflow_id, 'path': '.github/workflows/ci.yml',
                 'repository': {'full_name': r.REPO}, 'head_repository': {'full_name': r.REPO},
                 'event': 'push', 'head_branch': 'main', 'head_sha': self.source, 'status': 'completed',
                 'conclusion': 'success', 'check_suite_id': 20, 'run_attempt': 2},
@@ -130,14 +130,14 @@ class CompleteTrustedCI(unittest.TestCase):
 
     def test_old_workflow_names_paths_and_foreign_ids_cannot_authorize_release(self):
         for field, value in [('id', True), ('id', 0), ('id', '123456'),
-                             ('path', '.github/workflows/ci.yml'),
+                             ('path', '.github/workflows/build-and-test.yml'),
                              ('name', 'Build & Test'), ('name', 'Build and Test')]:
             saved = copy.deepcopy(self.fixtures)
-            self.fixtures['actions/workflows/build-and-test.yml'][field] = value
+            self.fixtures['actions/workflows/ci.yml'][field] = value
             with self.subTest(field=field, value=value), self.assertRaisesRegex(RuntimeError, 'wrong CI workflow'):
                 self.verify()
             self.fixtures = saved
-        for field, value in [('workflow_id', self.workflow_id + 1), ('path', '.github/workflows/ci.yml')]:
+        for field, value in [('workflow_id', self.workflow_id + 1), ('path', '.github/workflows/build-and-test.yml')]:
             saved = copy.deepcopy(self.fixtures)
             self.fixtures['actions/runs/10'][field] = value
             with self.subTest(field=field, value=value), self.assertRaises(RuntimeError): self.verify()

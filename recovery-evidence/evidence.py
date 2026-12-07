@@ -14,16 +14,14 @@ import tempfile
 import types
 import zipfile
 
-TOOLS_REVISION = '7873bb0fdae1726295dbf7f9317c58daa374b2a6'
+RECEIVER_PATH = Path(__file__).resolve().with_name('receive_backup.py')
 RECEIVER_SHA256 = '95a63bf3375035d0869bf02663a48e7e53987da1840d6d95f0df0b0ce99585e4'
 MAX_ARTIFACT_BYTES = 2 * 1024**3
 
 
-def receiver(tools_root):
-    """Execute only the exact reviewed stdlib reader, independent of TOOLS_ROOT."""
-    if not tools_root.is_absolute():
-        raise ValueError('transport SDK requires an absolute checkout path')
-    helper = tools_root / 'helpers/receive-backup.py'
+def receiver():
+    """Execute only the exact stdlib reader shipped alongside this command."""
+    helper = RECEIVER_PATH
     before = helper.lstat()
     if stat.S_ISLNK(before.st_mode) or getattr(before, 'st_file_attributes', 0) & 0x400:
         raise ValueError('transport reader must not be a link or reparse point')
@@ -37,7 +35,7 @@ def receiver(tools_root):
             raise ValueError('transport reader must be a bounded regular file')
         raw = source.read(32 * 1024 + 1)
     if hashlib.sha256(raw).hexdigest() != RECEIVER_SHA256:
-        raise ValueError('transport reader differs from reviewed Tools ' + TOOLS_REVISION)
+        raise ValueError('transport reader differs from the reviewed digest')
     module = types.ModuleType('komizo_receive_backup')
     module.__file__ = str(helper)
     exec(compile(raw, str(helper), 'exec'), module.__dict__)
@@ -57,7 +55,7 @@ def provenance(run, artifact, repo, run_id, artifact_id):
         raise ValueError('backup source must belong to this repository')
     if run['head_branch'] != 'main' or run['conclusion'] != 'success' or run['status'] != 'completed':
         raise ValueError('backup must come from a successful completed main run')
-    if run['path'] not in {'.github/workflows/deploy.yml','.github/workflows/backup.yml'}:
+    if run['path'] not in {'.github/workflows/deploy.yml', '.github/workflows/ops.yml', '.github/workflows/backup.yml'}:
         raise ValueError('backup source is not an approved workflow')
     if run['event'] not in {'push','schedule','workflow_dispatch'}: raise ValueError('untrusted backup event')
     if artifact['expired'] or artifact.get('workflow_run',{}).get('id') != int(run_id):
@@ -68,8 +66,8 @@ def provenance(run, artifact, repo, run_id, artifact_id):
         raise ValueError('immutable artifact digest missing')
 
 
-def recovery(root, tools_root):
-    module = receiver(tools_root)
+def recovery(root):
+    module = receiver()
     repo=os.environ['GITHUB_REPOSITORY'];run_id=positive(os.environ['SOURCE_RUN_ID']);artifact_id=positive(os.environ['SOURCE_ARTIFACT_ID'])
     run=api(f'repos/{repo}/actions/runs/{run_id}'); artifact=api(f'repos/{repo}/actions/artifacts/{artifact_id}')
     provenance(run,artifact,repo,run_id,artifact_id)
@@ -105,13 +103,12 @@ def recovery(root, tools_root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--tools-root', required=True, type=Path)
-    arguments = parser.parse_args()
+    parser.parse_args()
     if os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('GITHUB_REF')!='refs/heads/main':
         raise ValueError('recovery evidence requires trusted main')
     repository=os.environ.get('GITHUB_REPOSITORY','')
     if not re.fullmatch(r'[A-Za-z0-9-]+/[A-Za-z0-9_.-]+',repository):
         raise ValueError('invalid caller repository')
-    recovery(Path.cwd(), arguments.tools_root)
+    recovery(Path.cwd())
 
 if __name__=='__main__':main()

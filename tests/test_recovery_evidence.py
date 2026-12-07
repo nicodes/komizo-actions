@@ -1,4 +1,5 @@
 """Actual format 2 transport through the isolated action entrypoint."""
+import base64
 import copy
 from contextlib import chdir, redirect_stdout
 import hashlib
@@ -10,7 +11,6 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -26,45 +26,18 @@ spec.loader.exec_module(evidence)
 class RecoveryEvidence(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tools = Path(os.environ.get('RECOVERY_TEST_TOOLS', ROOT/'.artifacts/recovery-transport-sdk')).resolve()
-        revision = subprocess.check_output(['git', '-C', str(cls.tools), 'rev-parse', 'HEAD'], text=True).strip()
-        if revision != evidence.TOOLS_REVISION:
-            raise AssertionError('prepare the exact reviewed format 2 transport SDK')
-        temporary = tempfile.TemporaryDirectory(prefix='real format 2 recovery transport ')
-        cls.addClassCleanup(temporary.cleanup)
-        root = Path(temporary.name)
-        key, certificate = root/'key.pem', root/'recipient.pem'
-        subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-noenc',
-            '-keyout',str(key),'-out',str(certificate),'-days','1',
-            '-subj','/CN=synthetic-transport-control'], check=True,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
-        package = root/'package'
-        package.mkdir()
-        archive = package/'data.tar.gz'
+        fixture = json.loads((ROOT / 'tests/data/format2-transport.json').read_text())
         cls.plaintext = b'synthetic private source data must remain encrypted'
-        with tarfile.open(archive,'w:gz') as bundle:
-            member = tarfile.TarInfo('data.db')
-            member.size = len(cls.plaintext)
-            bundle.addfile(member,io.BytesIO(cls.plaintext))
-        (package/'verification.json').write_text(json.dumps({
-            'archive_sha256':hashlib.sha256(archive.read_bytes()).hexdigest(),
-            'image_id':'sha256:'+'b'*64,
-            'image_reference':'ghcr.io/example/database@sha256:'+'c'*64,
-            'verified_at':'2026-11-09T12:00:00+00:00'}))
-        spec = importlib.util.spec_from_file_location('transport_snapshot',cls.tools/'helpers/snapshot.py')
-        snapshot = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(snapshot)
-        sealed = snapshot.seal(package,certificate)
-        cls.ciphertext = (sealed/'snapshot.cms').read_bytes()
-        cls.receipt = json.loads((sealed/'receipt.json').read_text())
-        if cls.receipt['format'] != 2 or not cls.ciphertext.startswith(b'KMSNAP2\0'):
-            raise AssertionError('expected the actual framed format 2 envelope')
+        cls.ciphertext = base64.b64decode(fixture['ciphertext_base64'], validate=True)
+        cls.receipt = fixture['receipt']
+        assert cls.receipt['format'] == 2 and cls.ciphertext.startswith(b'KMSNAP2\0')
+        assert cls.receipt['ciphertext_sha256'] == hashlib.sha256(cls.ciphertext).hexdigest()
 
     def facts(self):
         repo = 'example/project'
         run = {'id':123,'repository':{'full_name':repo},'head_repository':{'full_name':repo},
             'head_branch':'main','conclusion':'success','status':'completed',
-            'path':'.github/workflows/backup.yml','event':'schedule','head_sha':'a'*40}
+            'path':'.github/workflows/ops.yml','event':'schedule','head_sha':'a'*40}
         artifact = {'id':456,'expired':False,'workflow_run':{'id':123},'name':'backup-123-1',
             'digest':'sha256:'+'b'*64,'size_in_bytes':100}
         return repo,run,artifact
@@ -149,7 +122,7 @@ class RecoveryEvidence(unittest.TestCase):
         with patch.dict(os.environ,{'GITHUB_REPOSITORY':'example/project','SOURCE_RUN_ID':'123',
                 'SOURCE_ARTIFACT_ID':'456'}),patch.object(evidence,'api',side_effect=api), \
                 patch.object(evidence.subprocess,'run',side_effect=download),redirect_stdout(io.StringIO()):
-            evidence.recovery(root,self.tools)
+            evidence.recovery(root)
 
     def published_artifacts(self, root, workflow, role):
         """Real atomic producer output, archived relative to upload search roots.
@@ -177,12 +150,12 @@ class RecoveryEvidence(unittest.TestCase):
             outputs = root / 'capture.outputs'
             with chdir(root), patch('backup_submission.capture', side_effect=capture), \
                     patch.dict(os.environ, {'GITHUB_OUTPUT': str(outputs)}, clear=True):
-                backup.export('mailroom', {'version': 1}, self.tools, Path('.artifacts/backup'), os.environ)
+                backup.capture_encrypted('mailroom', Path('.artifacts/backup'), os.environ)
             values = dict(line.split('=', 1) for line in outputs.read_text().splitlines())
         # Unrelated retained diagnostics must never enter the encrypted pair.
         (root / '.artifacts/backup/diagnostic.json').write_text('{}')
         (root / '.artifacts/komizo-operation.json').write_text('{}')
-        job = 'backup' if workflow == 'backup' else 'deliver'
+        job = 'backup' if workflow == 'operations-packet' else 'deliver'
         steps = yaml.safe_load((ROOT / f'.github/workflows/{workflow}.yml').read_text())['jobs'][job]['steps']
         artifacts = {}
         for step in steps:
@@ -190,10 +163,9 @@ class RecoveryEvidence(unittest.TestCase):
                 continue
             condition = step.get('if', '')
             if condition not in {'', 'always()'}:
-                match = re.fullmatch(r"\$\{\{ always\(\) && steps\.(capture|backup)\.outputs\.has-export == '(true|false)' \}\}", condition)
+                match = re.fullmatch(r"(?:\$\{\{ )?always\(\) && steps\.backup\.outputs\.has-export == '(true|false)'(?: \}\})?", condition)
                 self.assertIsNotNone(match, 'preserve explicit completed-capture artifact guards')
-                self.assertEqual(match[1], 'capture' if job == 'backup' else 'backup')
-                if values['has-export'] != match[2]:
+                if values['has-export'] != match[1]:
                     continue
             name = step['with']['name'].replace('${{ github.run_id }}', '123').replace(
                 '${{ github.run_attempt }}', '1').replace('${{ inputs.source }}', 'a' * 40).replace(
@@ -211,7 +183,7 @@ class RecoveryEvidence(unittest.TestCase):
         return artifacts
 
     def test_both_workflow_producers_round_trip_atomic_format2_pair_through_strict_reader(self):
-        for workflow, path, event in [('backup', 'backup', 'schedule'), ('deploy', 'deploy', 'push')]:
+        for workflow, path, event in [('operations-packet', 'ops', 'schedule'), ('deploy-packet', 'deploy', 'push')]:
             with self.subTest(workflow=workflow), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 outputs = self.published_artifacts(root, workflow, 'export')
@@ -231,7 +203,7 @@ class RecoveryEvidence(unittest.TestCase):
                 self.assertEqual(report['ciphertext_sha256'], self.receipt['ciphertext_sha256'])
 
     def test_absent_stopped_and_unattempted_captures_never_claim_recoverable_backup(self):
-        for workflow in ['backup', 'deploy']:
+        for workflow in ['operations-packet', 'deploy-packet']:
             with self.subTest(workflow=workflow, role='not-attempted'), tempfile.TemporaryDirectory() as directory:
                 outputs = self.published_artifacts(Path(directory), workflow, None)
                 self.assertNotIn('backup-123-1', outputs)
@@ -270,7 +242,8 @@ class RecoveryEvidence(unittest.TestCase):
 
     def test_exact_run_artifact_repository_and_main_provenance(self):
         repo,run,artifact = self.facts()
-        evidence.provenance(run,artifact,repo,'123','456')
+        for path in ('ops.yml', 'deploy.yml', 'backup.yml'):
+            evidence.provenance(dict(run, path='.github/workflows/' + path), artifact, repo, '123', '456')
         for kind,field,value in [('run','id',124),('run','head_branch','untrusted'),
                 ('run','status','in_progress'),('run','conclusion','failure'),
                 ('run','path','.github/workflows/cd.yml'),
@@ -287,7 +260,7 @@ class RecoveryEvidence(unittest.TestCase):
         for value in ['0','01','-1','main','1'*21]:
             with self.assertRaises(ValueError): evidence.positive(value)
 
-    def test_real_format2_action_cli_ignores_ambient_tools_and_never_decrypts(self):
+    def test_real_format2_action_cli_is_isolated_and_never_decrypts(self):
         repo,run,artifact = self.facts()
         data = self.bundle(artifact)
         with tempfile.TemporaryDirectory() as directory:
@@ -314,15 +287,11 @@ sys.stdout.buffer.write((root/paths[command[1]]).read_bytes())
             openssl.write_text('#!'+sys.executable+'\nimport os\nfrom pathlib import Path\n'
                 'Path(os.environ["TRANSPORT_FIXTURE"],"decryption-attempt").touch()\nraise SystemExit(81)\n')
             openssl.chmod(0o700)
-            poison = root/'ambient/helpers'
-            poison.mkdir(parents=True)
-            (poison/'receive-backup.py').write_text('raise AssertionError("ambient helper executed")\n')
             environment = dict(os.environ,GITHUB_ACTIONS='true',GITHUB_REF='refs/heads/main',
                 GITHUB_REPOSITORY=repo,SOURCE_RUN_ID='123',SOURCE_ARTIFACT_ID='456',
                 PATH=str(binary)+os.pathsep+os.environ['PATH'],TRANSPORT_FIXTURE=str(root),
-                TOOLS_ROOT=str(poison.parent),BACKUP_RECOVERY_KEY_FILE=str(root/'unavailable-owner-key'))
-            result = subprocess.run([sys.executable,'-I','-B',str(ROOT/'recovery-evidence/evidence.py'),
-                '--tools-root',str(self.tools)],cwd=root,env=environment,capture_output=True,text=True,timeout=30)
+                BACKUP_RECOVERY_KEY_FILE=str(root/'unavailable-owner-key'))
+            result = subprocess.run([sys.executable,'-I','-B',str(ROOT/'recovery-evidence/evidence.py')],cwd=root,env=environment,capture_output=True,text=True,timeout=30)
             self.assertEqual(result.returncode,0,result.stderr)
             report = json.loads((root/'.artifacts/recovery/transport.json').read_text())
             self.assertTrue(report['transport_verified'])
@@ -335,36 +304,29 @@ sys.stdout.buffer.write((root/paths[command[1]]).read_bytes())
             self.assertFalse((root/'decryption-attempt').exists())
             self.assertEqual(len((root/'requests.jsonl').read_text().splitlines()),3)
 
-    def test_local_reader_ci_uses_the_accepted_tools_pin(self):
-        job = yaml.safe_load((ROOT/'.github/workflows/build-and-test.yml').read_text())['jobs']['ci']
-        path = '.artifacts/recovery-transport-sdk'
-        prepared = next(step for step in job['steps'] if step.get('with', {}).get('path') == path)
-        self.assertEqual(prepared['with']['repository'], 'nicodes/tools')
-        self.assertEqual(prepared['with']['ref'], evidence.TOOLS_REVISION)
-        self.assertFalse(prepared['with']['persist-credentials'])
-        self.assertEqual(job['env']['RECOVERY_TEST_TOOLS'], '${{ github.workspace }}/' + path)
-
     def test_mutated_reader_refuses_before_github_or_module_execution(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            helper = root/'helpers/receive-backup.py'
-            helper.parent.mkdir()
-            marker = root/'must-not-execute'
-            helper.write_text('from pathlib import Path\nPath('+repr(str(marker))+').touch()\n')
-            with patch.object(evidence,'api') as api:
-                with self.assertRaisesRegex(ValueError,'reviewed Tools'): evidence.recovery(root,root)
+            helper = root / 'receive_backup.py'
+            marker = root / 'must-not-execute'
+            helper.write_text('from pathlib import Path\nPath(' + repr(str(marker)) + ').touch()\n')
+            with patch.object(evidence, 'RECEIVER_PATH', helper), patch.object(evidence, 'api') as api:
+                with self.assertRaisesRegex(ValueError, 'reviewed digest'):
+                    evidence.recovery(root)
                 api.assert_not_called()
-            self.assertFalse(marker.exists())
-            helper.unlink()
-            helper.symlink_to(self.tools/'helpers/receive-backup.py')
-            with self.assertRaisesRegex(ValueError,'link or reparse'): evidence.receiver(root)
-            helper.unlink()
-            helper.write_bytes(b'x'*(32*1024+1))
-            with self.assertRaisesRegex(ValueError,'bounded regular'): evidence.receiver(root)
-            helper.unlink()
-            helper.mkdir()
-            with self.assertRaisesRegex(ValueError,'bounded regular'): evidence.receiver(root)
-            with self.assertRaisesRegex(ValueError,'absolute'): evidence.receiver(Path('relative'))
+                self.assertFalse(marker.exists())
+                helper.unlink()
+                helper.symlink_to(ROOT / 'recovery-evidence/receive_backup.py')
+                with self.assertRaisesRegex(ValueError, 'link or reparse'):
+                    evidence.receiver()
+                helper.unlink()
+                helper.write_bytes(b'x' * (32 * 1024 + 1))
+                with self.assertRaisesRegex(ValueError, 'bounded regular'):
+                    evidence.receiver()
+                helper.unlink()
+                helper.mkdir()
+                with self.assertRaisesRegex(ValueError, 'bounded regular'):
+                    evidence.receiver()
 
     def test_outer_digest_ciphertext_and_unsupported_receipt_refuse_without_report(self):
         for kind in ['artifact-digest','ciphertext','format1','boolean-format','extra-member']:
@@ -403,13 +365,13 @@ sys.stdout.buffer.write((root/paths[command[1]]).read_bytes())
                 patch.object(evidence,'api',side_effect=[run,artifact]), \
                 patch.object(evidence.subprocess,'run') as download:
             with self.assertRaisesRegex(ValueError,'bounded runner capacity'):
-                evidence.recovery(Path(directory),self.tools)
+                evidence.recovery(Path(directory))
             download.assert_not_called()
             self.assertFalse((Path(directory)/'.artifacts/recovery/transport.json').exists())
 
     def test_untrusted_event_refuses_before_any_github_request(self):
         with patch.dict(os.environ,{'GITHUB_ACTIONS':'true','GITHUB_REF':'refs/pull/1/merge'}), \
-                patch.object(sys,'argv',['evidence.py','--tools-root',str(self.tools)]), \
+                patch.object(sys,'argv',['evidence.py']), \
                 patch.object(evidence,'api') as api:
             with self.assertRaisesRegex(ValueError,'trusted main'): evidence.main()
             api.assert_not_called()

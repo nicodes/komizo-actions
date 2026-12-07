@@ -38,6 +38,10 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
+      - name: Set up the pinned Akros release toolchain
+        uses: ./.akros
+        with:
+          task: binary-only
       - name: Authenticate exact release transport
         run: |
           gh auth setup-git
