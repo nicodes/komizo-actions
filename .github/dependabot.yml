@@ -2,15 +2,18 @@ version: 2
 updates:
 - package-ecosystem: github-actions
   schedule:
-    interval: weekly
-    day: monday
+    interval: daily
     time: "09:10"
     timezone: Etc/UTC
   groups:
+    akros:
+      patterns:
+      - nicodes/akros*
     routine-updates:
       patterns:
       - '*'
       exclude-patterns:
+      - nicodes/akros*
       - nicodes/komizo-actions/*
       - aviorstudio/gdam-actions/*
       - '*clerk*'
@@ -46,6 +49,7 @@ updates:
       patterns:
       - '*'
       exclude-patterns:
+      - nicodes/akros*
       - nicodes/komizo-actions/*
       - aviorstudio/gdam-actions/*
       - '*clerk*'
@@ -69,6 +73,9 @@ updates:
   open-pull-requests-limit: 5
   cooldown:
     default-days: 3
+    exclude:
+    - nicodes/akros*
   directories:
   - /
+  - /.akros
   - /backup-proof

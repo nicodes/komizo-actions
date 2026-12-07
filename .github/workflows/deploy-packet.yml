@@ -86,7 +86,7 @@ jobs:
         relation=$(gh api "repos/nicodes/komizo-actions/compare/$KOMIZO_REF...main" --jq .status)
         [[ "$relation" == ahead || "$relation" == identical ]]
     - name: Check out the exact delivery adapter
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      uses: actions/checkout@v7
       with:
         repository: nicodes/komizo-actions
         ref: ${{ inputs.komizo-ref }}
@@ -166,7 +166,7 @@ jobs:
         urls: ${{ inputs.health-urls }}
     - name: Retain the native operation receipt
       if: always()
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      uses: actions/upload-artifact@v7
       with:
         name: activation-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
         path: .artifacts/komizo-operation.json
@@ -175,7 +175,7 @@ jobs:
         retention-days: 30
     - name: Retain the verified encrypted backup pair
       if: always() && steps.backup.outputs.has-export == 'true'
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      uses: actions/upload-artifact@v7
       with:
         name: backup-${{ github.run_id }}-${{ github.run_attempt }}
         path: .artifacts/backup/export/
@@ -184,7 +184,7 @@ jobs:
         retention-days: 30
     - name: Retain the distinct absent or stopped backup status
       if: always() && steps.backup.outputs.has-export == 'false'
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      uses: actions/upload-artifact@v7
       with:
         name: backup-status-${{ github.run_id }}-${{ github.run_attempt }}
         path: |
